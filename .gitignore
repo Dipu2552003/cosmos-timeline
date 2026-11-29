@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+.DS_Store
+# pipeline
+pipeline/.venv/
+pipeline/raw/
+__pycache__/
