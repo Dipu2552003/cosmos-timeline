@@ -1,0 +1,141 @@
+/**
+ * Main-screen layout shell (Phase 2.3, Direction "Telemetry").
+ *
+ * Regions: instrument frame + reticle · top bar (identity, live status, search
+ * trigger) · telemetry column (live cosmic state) · object panel slot (2.6) ·
+ * timeline slot (2.4). The 3D view underneath stays interactive: the shell is
+ * pointer-transparent except for its controls and panels.
+ */
+
+import { useMemo } from 'react';
+import { useStore } from 'zustand';
+import { formatDistance, fmt } from '@/core/units';
+import { buildEpochs } from '@/content/epochs';
+import { currentEpoch } from '@/content/currentEpoch';
+import { PROVENANCE_LABEL } from '@/layers/Layer';
+import type { AppStore } from '@/state/store';
+import { cosmicTimeParts, sci } from '../format';
+import './shell.css';
+
+export function Shell({ store }: { store: AppStore }) {
+  return (
+    <div className="shell">
+      <ShellFrame />
+      <TopBar store={store} />
+      <TelemetryColumn store={store} />
+      <div className="shell-timeline-slot" aria-hidden>
+        <span>Timeline · step 2.4</span>
+      </div>
+    </div>
+  );
+}
+
+function ShellFrame() {
+  return (
+    <div className="shell-frame" aria-hidden>
+      <span className="shell-corner shell-c-tl" />
+      <span className="shell-corner shell-c-tr" />
+      <span className="shell-corner shell-c-bl" />
+      <span className="shell-corner shell-c-br" />
+      <span className="shell-reticle" />
+    </div>
+  );
+}
+
+function TopBar({ store }: { store: AppStore }) {
+  const playing = useStore(store, (s) => s.playing);
+  const frame = useStore(store, (s) => s.stats.cameraFrame);
+  return (
+    <header className="shell-top">
+      <div className="shell-brand">
+        <span className="shell-logo" aria-hidden>
+          UTT
+        </span>
+        <div>
+          <h1>Universe Through Time</h1>
+          <p className="shell-status">
+            <i className={playing ? 'is-live' : undefined} aria-hidden />
+            {playing ? 'Playing' : 'Paused'}
+            {frame && <span> · frame {frame}</span>}
+          </p>
+        </div>
+      </div>
+      <button
+        className="shell-search"
+        type="button"
+        aria-keyshortcuts="/ Control+K"
+        title="Search arrives in step 2.5"
+      >
+        <span className="shell-search-icon" aria-hidden>
+          ⌕
+        </span>
+        <span className="shell-search-text">Query object or epoch</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+    </header>
+  );
+}
+
+function TelemetryColumn({ store }: { store: AppStore }) {
+  const time = useStore(store, (s) => s.time);
+  const range = useStore(store, (s) => s.stats.cameraDistance);
+  const { cosmology, timeMax } = store.getState();
+  const epochs = useMemo(() => buildEpochs(cosmology, timeMax.sinceBigBangS), [cosmology, timeMax]);
+
+  const st = cosmology.stateAtSeconds(time.sinceBigBangS);
+  const t = cosmicTimeParts(time.years, 3);
+  const z = Math.abs(st.redshift) < 1e-6 ? 0 : st.redshift;
+  const phase = currentEpoch(epochs, time.sinceBigBangS);
+
+  return (
+    <section className="shell-telemetry" aria-label="Current cosmic state">
+      <p className="shell-label">Cosmic time</p>
+      <p className="shell-hero" aria-live="off">
+        <span className="shell-hero-prefix">T+</span>
+        {sci(t.value)}
+        <span className="shell-hero-unit">{t.unit}</span>
+      </p>
+      <dl className="shell-grid">
+        <div>
+          <dt>Redshift z</dt>
+          <dd>{sci(fmt(z, 4))}</dd>
+        </div>
+        <div>
+          <dt>T cmb</dt>
+          <dd>
+            {sci(fmt(st.temperatureK, 4))}
+            <small> K</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Scale a</dt>
+          <dd>{sci(fmt(st.scaleFactor, 4))}</dd>
+        </div>
+        <div>
+          <dt>H(z)</dt>
+          <dd>
+            {sci(fmt(st.hubbleKmSMpc, 4))}
+            <small> km/s/Mpc</small>
+          </dd>
+        </div>
+        <div className="is-wide">
+          <dt>Range</dt>
+          <dd>{range > 0 ? formatDistance(range) : '—'}</dd>
+        </div>
+      </dl>
+      {phase && (
+        <div className="shell-phase">
+          <p className="shell-label">
+            {phase.relation === 'within' || phase.epoch.id === 'today' ? 'Phase' : 'Since'}
+          </p>
+          <p className="shell-phase-name">{phase.epoch.label}</p>
+          <p className="shell-phase-note">
+            <span className="shell-chip">{PROVENANCE_LABEL[phase.epoch.provenance]}</span>
+            {phase.epoch.uncertain && <span className="shell-chip">Uncertain</span>}
+            <span>{phase.epoch.basis}</span>
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

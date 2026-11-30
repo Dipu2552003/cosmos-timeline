@@ -161,3 +161,11 @@ body,
   margin: 0;
   color: var(--muted);
 }
+
+/* developer diagnostics over the main view (toggle with `) */
+.dev-overlay .hud {
+  z-index: var(--z-dev);
+  left: auto;
+  right: 16px;
+  top: 64px;
+}

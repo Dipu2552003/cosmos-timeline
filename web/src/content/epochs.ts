@@ -143,11 +143,11 @@ export function buildEpochs(cosmo: Cosmology, presentS: number): Epoch[] {
     {
       id: 'today',
       key: true,
-      label: 'Today',
+      label: 'Present day',
       short: 'Today',
       startS: presentS,
       provenance: 'observed',
-      basis: '—',
+      basis: 'Catalogues and surveys of the present-day universe',
     },
   ];
 }

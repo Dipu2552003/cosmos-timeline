@@ -4,15 +4,17 @@ import { Engine } from '@/engine/Engine';
 import { buildPrecisionLab, PRECISION_LAB_PRESETS } from '@/scenes/precisionLab';
 import { createAppStore, type AppStore } from '@/state/store';
 import { DevHud } from '@/ui/DevHud';
+import { Shell } from '@/ui/shell/Shell';
 import { buildBoardData, type BoardData } from '@/design/boards/boardData';
 import { BoardAtlas } from '@/design/boards/BoardAtlas';
 import { BoardTelemetry } from '@/design/boards/BoardTelemetry';
 
-type View = 'dev' | 'board-a' | 'board-b';
+/** `main` = product UI; `dev` = Phase 1 diagnostics; boards = archived Phase 2.1 style boards. */
+type View = 'main' | 'dev' | 'board-a' | 'board-b';
 
 function readView(): View {
   const v = new URLSearchParams(window.location.search).get('view');
-  return v === 'board-a' || v === 'board-b' ? v : 'dev';
+  return v === 'dev' || v === 'board-a' || v === 'board-b' ? v : 'main';
 }
 
 /** Returns an error message if WebGL 2 is unavailable, otherwise null. */
@@ -33,12 +35,29 @@ function initBoards(store: AppStore): BoardData {
   return data;
 }
 
+/** Backtick (`) toggles the developer diagnostics panel over the main view. */
+function useDevToggle(enabled: boolean): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === '`' && !(e.target instanceof HTMLInputElement)) setOn((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [enabled]);
+  return on;
+}
+
 export function App() {
   const viewport = useRef<HTMLDivElement>(null);
   const [view] = useState(readView);
   const [store] = useState(() => createAppStore());
-  const [boardData] = useState(() => (view === 'dev' ? null : initBoards(store)));
+  const [boardData] = useState(() =>
+    view === 'board-a' || view === 'board-b' ? initBoards(store) : null,
+  );
   const [fatal, setFatal] = useState<string | null>(detectWebGL2);
+  const devOverlay = useDevToggle(view === 'main');
 
   useEffect(() => {
     if (!viewport.current || fatal) return;
@@ -71,8 +90,19 @@ export function App() {
     overlay = <BoardAtlas data={boardData} />;
   } else if (view === 'board-b' && boardData) {
     overlay = <BoardTelemetry data={boardData} />;
-  } else {
+  } else if (view === 'dev') {
     overlay = <DevHud store={store} presets={PRECISION_LAB_PRESETS} />;
+  } else {
+    overlay = (
+      <>
+        <Shell store={store} />
+        {devOverlay && (
+          <div className="dev-overlay">
+            <DevHud store={store} presets={PRECISION_LAB_PRESETS} />
+          </div>
+        )}
+      </>
+    );
   }
 
   return (

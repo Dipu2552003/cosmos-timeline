@@ -1,0 +1,373 @@
+/* Main-screen shell. Tokens only (checked by `npm run lint:tokens`). */
+
+.shell {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-hud);
+  pointer-events: none;
+  color: var(--c-text);
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.shell button,
+.shell a,
+.shell aside {
+  pointer-events: auto;
+}
+.shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to top, color-mix(in srgb, var(--c-void) 90%, transparent), transparent 220px),
+    linear-gradient(to right, color-mix(in srgb, var(--c-void) 70%, transparent), transparent 400px);
+}
+
+.shell :focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+.shell-label,
+.shell dt {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--c-text3);
+}
+
+/* instrument frame */
+.shell-frame {
+  position: absolute;
+  inset: 10px;
+  border: 1px solid color-mix(in srgb, var(--c-line) 40%, transparent);
+}
+.shell-frame::before,
+.shell-frame::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  width: 6px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--c-line-strong) 0 1px,
+    transparent 1px 12px
+  );
+}
+.shell-frame::before {
+  left: -1px;
+}
+.shell-frame::after {
+  right: -1px;
+}
+.shell-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 0 solid var(--c-line-strong);
+}
+.shell-c-tl {
+  top: -1px;
+  left: -1px;
+  border-width: 1px 0 0 1px;
+}
+.shell-c-tr {
+  top: -1px;
+  right: -1px;
+  border-width: 1px 1px 0 0;
+}
+.shell-c-bl {
+  bottom: -1px;
+  left: -1px;
+  border-width: 0 0 1px 1px;
+}
+.shell-c-br {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 1px 1px 0;
+}
+.shell-reticle {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 72px;
+  height: 72px;
+  transform: translate(-50%, -50%);
+  border: 1px solid color-mix(in srgb, var(--c-text) 12%, transparent);
+  border-radius: var(--r-pill);
+}
+
+/* top bar */
+.shell-top {
+  position: absolute;
+  top: var(--sp-gutter);
+  left: var(--sp-gutter);
+  right: var(--sp-gutter);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  animation: shell-in var(--m-slow) var(--m-steps) both;
+}
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.shell-logo {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--c-text2);
+}
+.shell-brand h1 {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: var(--track-title);
+  text-transform: uppercase;
+}
+.shell-status {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--c-text3);
+  text-transform: uppercase;
+}
+.shell-status i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: var(--r-pill);
+  background: var(--c-text3);
+}
+.shell-status i.is-live {
+  background: var(--c-signal);
+  box-shadow: 0 0 8px var(--c-signal);
+  animation: shell-blink 2.4s ease-in-out infinite;
+}
+.shell-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 300px;
+  height: 36px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  font: inherit;
+  color: var(--c-text2);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  backdrop-filter: blur(var(--blur));
+  cursor: text;
+}
+.shell-search-text {
+  flex: 1;
+  text-align: left;
+}
+.shell-search-icon {
+  font-size: 16px;
+  color: var(--c-text);
+}
+.shell-search kbd {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  padding: 1px 6px;
+  color: var(--c-text3);
+  border: 1px solid var(--c-line);
+}
+.shell-search:hover {
+  border-color: var(--c-text2);
+}
+
+/* telemetry column */
+.shell-telemetry {
+  position: absolute;
+  left: var(--sp-gutter);
+  top: 112px;
+  width: 300px;
+  animation: shell-in var(--m-slow) 100ms var(--m-steps) both;
+}
+.shell-hero {
+  margin: 0 0 var(--sp-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-hero);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.shell-hero-prefix {
+  margin-right: 6px;
+  font-size: 22px;
+  color: var(--c-signal);
+  vertical-align: 0.9em;
+}
+.shell-hero-unit {
+  margin-left: var(--sp-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--c-text2);
+}
+.shell-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0 0 var(--sp-5);
+  border-top: 1px solid var(--c-line);
+}
+.shell-grid div {
+  padding: var(--sp-2) 0 9px;
+  border-bottom: 1px solid var(--c-line);
+}
+.shell-grid div:nth-child(odd) {
+  padding-right: 10px;
+  border-right: 1px solid var(--c-line);
+}
+.shell-grid div:nth-child(even) {
+  padding-left: var(--sp-3);
+}
+.shell-grid div.is-wide {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+.shell-grid dd {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.shell-grid small {
+  font-size: var(--fs-xs);
+  color: var(--c-text3);
+}
+.shell-phase {
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--c-signal);
+}
+.shell-phase-name {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+.shell-phase-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--c-text2);
+}
+.shell-chip {
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--c-text);
+  border: 1px solid var(--c-line-strong);
+}
+
+/* timeline slot (replaced by the timeline component in step 2.4) */
+.shell-timeline-slot {
+  position: absolute;
+  left: var(--sp-gutter);
+  right: var(--sp-gutter);
+  bottom: 26px;
+  height: 92px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--c-text3);
+  border: 1px dashed var(--c-line);
+}
+
+@keyframes shell-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shell-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* breakpoints: 1440 (reference) · ≤1100 · ≤960 · ≤640 */
+@media (max-width: 1100px) {
+  .shell-telemetry {
+    width: 260px;
+  }
+  .shell-hero {
+    font-size: 46px;
+  }
+}
+@media (max-width: 960px) {
+  .shell-reticle {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .shell-search {
+    min-width: 0;
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .shell-search-text,
+  .shell-search kbd,
+  .shell-status span {
+    display: none;
+  }
+  .shell-brand h1 {
+    font-size: var(--fs-xs);
+    letter-spacing: var(--track-label);
+  }
+  .shell-telemetry {
+    top: 76px;
+    width: auto;
+    right: var(--sp-gutter);
+  }
+  .shell-hero {
+    font-size: 40px;
+    margin-bottom: var(--sp-3);
+  }
+  .shell-grid {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .shell-grid div:nth-child(n) {
+    padding: 6px var(--sp-2) 6px 0;
+    border-right: 0;
+  }
+  .shell-grid div.is-wide,
+  .shell-phase-note {
+    display: none;
+  }
+  .shell-phase-name {
+    font-size: var(--fs-lg);
+  }
+  .shell-timeline-slot {
+    height: 64px;
+    bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell * {
+    animation: none !important;
+  }
+}

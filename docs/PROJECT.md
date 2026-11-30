@@ -460,7 +460,7 @@ An own review and an independent review were run on the Phase 1 code. Everything
 
 ## 15. Phase 2 — Visual design: objective and acceptance criteria
 
-> Status: **proposed, awaiting approval.**
+> Status: **approved and in progress.** Step 2.1 decision (2026-11-30): **Direction B, "Telemetry"** — a precise scientific instrument: Red Hat Display + Red Hat Mono, ice-blue on void black, amber signal for "now" and primary actions, bracketed/cut-corner panels, a dense ruler timeline. Direction A ("Atlas") is kept only as an archived board.
 
 **Objective:** define and build the visual language and the interface layer of the app: design tokens, the main-screen layout, and the real UI components (timeline, search palette, info panel, HUD readouts, cinema mode), shown over the live 3D view and driven by mock data where the engine doesn't provide data yet. The result should feel like "the universe is the interface", and it must be approved by you before later phases wire it up.
 
@@ -532,3 +532,5 @@ Times derive from our cosmology where they are model-defined. Observationally un
 | 2026-11-28 | 0 | Planning document written. |
 | 2026-11-28 | 1 | Foundation implemented and verified (§13–14). Local git repo initialised; nothing committed yet. |
 | 2026-11-28 | 1 | Foundation review (own + independent): 13 findings fixed (§14.1), decisions and forecast recorded (§14.2–14.3). 53 tests. |
+| 2026-11-30 | 2 | 2.0–2.1: housekeeping, timeline mapping, epoch content, two style boards. **Direction B "Telemetry" chosen.** |
+| 2026-11-30 | 2 | 2.2–2.3: design tokens (`ui/theme/tokens.ts` → CSS variables), WCAG contrast tests (2.B) assuming a blurred bright-starfield backdrop of rgb(70, 78, 90) behind panels, token-only colour check in `npm run check` (2.A), main-screen shell with live telemetry, current epoch and breakpoints; no overflow at 1440/1024/768/375 px. Dev panel on the backtick key; `?view=dev` keeps the Phase 1 view. 73 tests. |
