@@ -1,6 +1,6 @@
 # Universe Through Time — Project Document
 
-> Status: **Phase 1 (Foundation) complete — awaiting review before Phase 2.** See §14–15.
+> Status: **Phase 1 (Foundation) complete and committed. Phase 2 (Visual design) defined in §15, awaiting approval.**
 > This is the living project document. It records architecture, decisions, progress, open tasks and known limitations, and is updated at the end of every phase.
 
 ---
@@ -458,7 +458,74 @@ An own review and an independent review were run on the Phase 1 code. Everything
 
 ---
 
-## 15. Progress log
+## 15. Phase 2 — Visual design: objective and acceptance criteria
+
+> Status: **proposed, awaiting approval.**
+
+**Objective:** define and build the visual language and the interface layer of the app: design tokens, the main-screen layout, and the real UI components (timeline, search palette, info panel, HUD readouts, cinema mode), shown over the live 3D view and driven by mock data where the engine doesn't provide data yet. The result should feel like "the universe is the interface", and it must be approved by you before later phases wire it up.
+
+**Approach:** build **real, reusable React components** rather than a throwaway HTML mockup. They read from and write to the existing store, so Phases 5 and 9 connect them to the engine instead of rebuilding them. Where data doesn't exist yet (search results, object details), components take typed mock data whose shape is the contract for Phase 8/9.
+
+### 15.1 Steps
+
+| Step | What | Gate |
+|---|---|---|
+| 2.0 | Housekeeping: `.gitattributes` (LF line endings); self-hosted fonts via `@fontsource` (no external font CDN, works offline) | — |
+| 2.1 | **Two visual directions** as static style boards over the same 3D backdrop (for example "Observatory": warm-white accent, serif display type; "Instrument": cool, technical, all sans + mono) | **You pick one** |
+| 2.2 | Design tokens in code: colour, type scale, spacing, radii, blur, elevation, motion durations/easings, z-layers (CSS custom properties + a typed TS export) | — |
+| 2.3 | Layout shell: full-screen viewport; HUD regions (top-left identity + scale readout, top-right search trigger, bottom timeline, right info panel); auto-hide; breakpoints for 1440 / 1024 / 768 / 375 px | — |
+| 2.4 | **Timeline component:** segmented track (§5.2: 8% / 12% / 20% / 60%) with a tested pure `time ↔ track position` mapping, epoch markers (§15.3), play/pause/reverse/speed, live readout `t · z · T`, hover/drag/playing states. It scrubs the real store time. | — |
+| 2.5 | **Search palette** (`/` or `Ctrl+K`): empty, typing, grouped results, no-results and keyboard-navigation states, with mock results | — |
+| 2.6 | **Info panel:** name, type, provenance badge, key facts, sources; loading and partial-data states; typed `ObjectInfo` schema with mock objects | — |
+| 2.7 | **Cinema mode + shortcuts:** UI fades after inactivity; a keyboard map; the Phase 1 dev HUD stays available behind a toggle (backtick key) | — |
+| 2.8 | **Design gallery page** (`?view=gallery`) showing every component in every state, for review | **You approve the design** |
+
+### 15.2 Acceptance criteria
+
+| # | Criterion | How it is verified |
+|---|---|---|
+| 2.A | One visual direction chosen by you; tokens implemented; component styles use tokens only (no raw colour literals outside the token file) | Review + a lint/grep check in `npm run check` |
+| 2.B | Text and essential UI contrast ≥ 4.5:1 (WCAG AA) against the panel and darkest-backdrop colours | Unit test computing contrast from the tokens |
+| 2.C | Timeline mapping is monotonic and round-trips `time → position → time` within display precision across all segments; segment boundaries are visibly marked | Unit tests + gallery |
+| 2.D | Every component exists in all listed states on the gallery page | Gallery review |
+| 2.E | Fully keyboard-operable (timeline, search, panel, cinema toggle); focus visible; ARIA labels; `prefers-reduced-motion` respected | Manual keyboard pass + checklist |
+| 2.F | No horizontal overflow and nothing overlapping at 1440 / 1024 / 768 / 375 px widths | Browser screenshots at each width |
+| 2.G | The UI costs < 1 ms CPU per frame while time is playing (only the readout re-renders) and leaves fps unchanged | Engine `frameMs`/fps before vs after, recorded here |
+| 2.H | `npm run check` passes; no console errors | CI command + browser console |
+| 2.I | You approve the final design on the gallery page and the live main screen | Your sign-off |
+
+### 15.3 Epoch markers (content for the timeline)
+
+Times derive from our cosmology where they are model-defined. Observationally uncertain milestones are shown as ranges and labelled as such.
+
+| Marker | Time after the Big Bang | Basis |
+|---|---|---|
+| Inflation (by convention) | ~10⁻³⁶ – 10⁻³² s | Model (not simulated; artistic) |
+| Electroweak transition | ~10⁻¹² s | Standard model of particle physics |
+| Quark–hadron transition | ~10⁻⁵ s | QCD |
+| Neutrino decoupling | ~1 s | Standard cosmology |
+| Big Bang nucleosynthesis | ~3 – 20 min | Standard cosmology |
+| Matter–radiation equality | ~50 kyr (z ≈ 3400) | Our cosmology |
+| Recombination / CMB | ~372 kyr (z ≈ 1090) | Our cosmology + Planck |
+| Dark ages | 0.37 – ~100 Myr | Model |
+| First stars | ~100 – 250 Myr (uncertain) | Models; JWST constraints evolving |
+| Reionization | ~0.3 – 1 Gyr (z ≈ 15 → 6) | Observations (CMB, quasars, JWST) |
+| Cosmic noon (peak star formation) | ~3.3 Gyr (z ≈ 2) | Madau & Dickinson 2014 |
+| Solar System forms | 4.568 Gyr ago (≈ 9.22 Gyr) | Meteorite dating |
+| Today | 13.79 Gyr | — |
+
+### 15.4 Out of scope for Phase 2
+
+- Real search over catalogues (Phase 8/9).
+- Era visual states driven by the timeline, the zoomable timeline and speed semantics (Phase 5).
+- Camera fly-to from search or the panel (Phase 4/9).
+- New 3D visuals (Phase 3 onwards). The backdrop stays the precision lab, or a neutral starfield if you prefer.
+
+**Rough effort:** 1–2 weeks of work at the pace of Phase 1. Most of the risk is in the design iterations at the two gates (2.1 and 2.8), not in the engineering.
+
+---
+
+## 16. Progress log
 
 | Date | Phase | Notes |
 |---|---|---|

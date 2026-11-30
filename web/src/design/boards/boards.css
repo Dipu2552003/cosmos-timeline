@@ -1,0 +1,45 @@
+/* Neutral chrome shared by the style boards (not part of either direction). */
+.board-switcher {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  font:
+    500 11px/1 system-ui,
+    sans-serif;
+  color: #9aa3b2;
+  background: rgba(20, 22, 28, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  pointer-events: auto;
+}
+.board-switcher span {
+  margin-right: 6px;
+}
+.board-switcher a {
+  padding: 5px 10px;
+  color: #d8dde6;
+  text-decoration: none;
+  border-radius: 999px;
+}
+.board-switcher a[aria-current='page'] {
+  color: #0b0d12;
+  background: #e8ebf0;
+}
+.board-switcher a:hover:not([aria-current]) {
+  background: rgba(255, 255, 255, 0.08);
+}
+@media (max-width: 640px) {
+  .board-switcher {
+    top: auto;
+    bottom: 6px;
+  }
+  .board-switcher span {
+    display: none;
+  }
+}

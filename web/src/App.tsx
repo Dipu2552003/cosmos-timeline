@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import { CosmicTime } from '@/core/time';
 import { Engine } from '@/engine/Engine';
 import { buildPrecisionLab, PRECISION_LAB_PRESETS } from '@/scenes/precisionLab';
-import { createAppStore } from '@/state/store';
+import { createAppStore, type AppStore } from '@/state/store';
 import { DevHud } from '@/ui/DevHud';
+import { buildBoardData, type BoardData } from '@/design/boards/boardData';
+import { BoardAtlas } from '@/design/boards/BoardAtlas';
+import { BoardTelemetry } from '@/design/boards/BoardTelemetry';
+
+type View = 'dev' | 'board-a' | 'board-b';
+
+function readView(): View {
+  const v = new URLSearchParams(window.location.search).get('view');
+  return v === 'board-a' || v === 'board-b' ? v : 'dev';
+}
 
 /** Returns an error message if WebGL 2 is unavailable, otherwise null. */
 function detectWebGL2(): string | null {
@@ -14,9 +25,19 @@ function detectWebGL2(): string | null {
   }
 }
 
+/** Board views show the same moment (cosmic noon) in the 3D backdrop and the overlay. */
+function initBoards(store: AppStore): BoardData {
+  const s = store.getState();
+  const data = buildBoardData(s.cosmology, s.timeMax.sinceBigBangS);
+  s.setTime(CosmicTime.fromSinceBigBang(data.playhead.seconds, s.cosmology.ageSeconds));
+  return data;
+}
+
 export function App() {
   const viewport = useRef<HTMLDivElement>(null);
+  const [view] = useState(readView);
   const [store] = useState(() => createAppStore());
+  const [boardData] = useState(() => (view === 'dev' ? null : initBoards(store)));
   const [fatal, setFatal] = useState<string | null>(detectWebGL2);
 
   useEffect(() => {
@@ -25,26 +46,39 @@ export function App() {
     // (StrictMode mounts effects twice in development).
     let engine: Engine;
     try {
-      engine = new Engine(viewport.current, store, buildPrecisionLab());
+      engine = new Engine(
+        viewport.current,
+        store,
+        buildPrecisionLab(view === 'dev' ? 'probe' : 'overview'),
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       queueMicrotask(() => setFatal(msg));
       return;
     }
     return () => engine.dispose();
-  }, [store, fatal]);
+  }, [store, fatal, view]);
+
+  let overlay: React.ReactNode;
+  if (fatal) {
+    overlay = (
+      <div className="fatal" role="alert">
+        <h1>Universe Through Time can’t start</h1>
+        <p>{fatal}</p>
+      </div>
+    );
+  } else if (view === 'board-a' && boardData) {
+    overlay = <BoardAtlas data={boardData} />;
+  } else if (view === 'board-b' && boardData) {
+    overlay = <BoardTelemetry data={boardData} />;
+  } else {
+    overlay = <DevHud store={store} presets={PRECISION_LAB_PRESETS} />;
+  }
 
   return (
     <>
       <div className="viewport" ref={viewport} />
-      {fatal ? (
-        <div className="fatal" role="alert">
-          <h1>Universe Through Time can’t start</h1>
-          <p>{fatal}</p>
-        </div>
-      ) : (
-        <DevHud store={store} presets={PRECISION_LAB_PRESETS} />
-      )}
+      {overlay}
     </>
   );
 }

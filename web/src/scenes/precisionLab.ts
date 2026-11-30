@@ -269,6 +269,14 @@ function probeLayer(frame: ReturnType<FrameGraph['add']>): Layer {
 
 export const PRECISION_LAB_PRESETS: readonly ViewPreset[] = [
   { id: 'cosmic', label: 'Cosmic (Gpc)', frame: 'universe', distance: 3e26, pitch: 0.4 },
+  {
+    id: 'overview',
+    label: 'Overview',
+    frame: 'universe',
+    distance: 1.25e26,
+    yaw: 0.9,
+    pitch: 0.28,
+  },
   { id: 'galaxy', label: 'Galaxy (kpc)', frame: 'galaxy', distance: 1.4e21, pitch: 0.7 },
   { id: 'system', label: 'Star system (AU)', frame: 'star-system', distance: 3.5 * AU, pitch: 0.5 },
   { id: 'planet', label: 'Planet (km)', frame: 'planet', distance: 2.5e7, pitch: 0.2 },
@@ -276,7 +284,7 @@ export const PRECISION_LAB_PRESETS: readonly ViewPreset[] = [
 ];
 
 /** Builds a fresh scene. The engine that receives it owns and disposes it. */
-export function buildPrecisionLab(): SceneDefinition {
+export function buildPrecisionLab(initialPreset = 'probe'): SceneDefinition {
   const graph = new FrameGraph({ id: 'universe', label: 'Universe' });
 
   const comoving = graph.add({
@@ -343,7 +351,7 @@ export function buildPrecisionLab(): SceneDefinition {
       probeLayer(probe),
     ],
     presets: PRECISION_LAB_PRESETS,
-    initialPreset: 'probe',
+    initialPreset,
     precisionProbe: { frame: 'probe', point: new Vec3d(0.5, 0.5, 0.5) },
   };
 }
