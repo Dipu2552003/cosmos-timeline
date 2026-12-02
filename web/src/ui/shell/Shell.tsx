@@ -16,6 +16,8 @@ import { PROVENANCE_LABEL } from '@/layers/Layer';
 import type { AppStore } from '@/state/store';
 import { cosmicTimeParts, sci } from '../format';
 import './shell.css';
+import { Timeline } from '../timeline/Timeline';
+import { useDisplayTime } from '../useDisplayTime';
 
 export function Shell({ store }: { store: AppStore }) {
   return (
@@ -23,8 +25,8 @@ export function Shell({ store }: { store: AppStore }) {
       <ShellFrame />
       <TopBar store={store} />
       <TelemetryColumn store={store} />
-      <div className="shell-timeline-slot" aria-hidden>
-        <span>Timeline · step 2.4</span>
+      <div className="shell-timeline">
+        <Timeline store={store} />
       </div>
     </div>
   );
@@ -77,7 +79,7 @@ function TopBar({ store }: { store: AppStore }) {
 }
 
 function TelemetryColumn({ store }: { store: AppStore }) {
-  const time = useStore(store, (s) => s.time);
+  const time = useDisplayTime(store);
   const range = useStore(store, (s) => s.stats.cameraDistance);
   const { cosmology, timeMax } = store.getState();
   const epochs = useMemo(() => buildEpochs(cosmology, timeMax.sinceBigBangS), [cosmology, timeMax]);

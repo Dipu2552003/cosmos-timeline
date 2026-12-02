@@ -84,7 +84,9 @@ export const tokens = {
   },
 } as const;
 
-/** Flattens tokens into CSS custom properties, e.g. color.text2 → --c-text2. */
+const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+/** Flattens tokens into CSS custom properties, e.g. color.lineStrong → --c-line-strong. */
 export function cssVariables(t = tokens): Record<string, string> {
   const prefix: Record<string, string> = {
     color: 'c',
@@ -102,7 +104,8 @@ export function cssVariables(t = tokens): Record<string, string> {
       out[`--${group}`] = value;
       continue;
     }
-    for (const [key, v] of Object.entries(value)) out[`--${prefix[group] ?? group}-${key}`] = v;
+    for (const [key, v] of Object.entries(value))
+      out[`--${prefix[group] ?? group}-${kebab(key)}`] = v;
   }
   return out;
 }

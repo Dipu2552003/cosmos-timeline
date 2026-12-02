@@ -47,8 +47,34 @@ describe('design tokens — criterion 2.B (WCAG AA 4.5:1 for text)', () => {
   it('exports every token as a CSS variable', () => {
     const v = cssVariables();
     expect(v['--c-text3']).toBe(c.text3);
+    expect(v['--c-line-strong']).toBe(c.lineStrong);
+    expect(v['--c-on-signal']).toBe(c.onSignal);
     expect(v['--fs-hero']).toBe('56px');
     expect(v['--sp-gutter']).toContain('clamp');
     expect(v['--cut']).toBe('14px');
+  });
+});
+
+describe('every CSS variable used in src/ui exists as a token', () => {
+  it('has no undefined var(--…) references', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const defined = new Set(Object.keys(cssVariables()));
+    const missing: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (name.endsWith('.css')) {
+          for (const m of readFileSync(p, 'utf8').matchAll(/var\((--[a-z0-9-]+)/g)) {
+            if (!defined.has(m[1]!)) missing.push(`${name}: ${m[1]}`);
+          }
+        }
+      }
+    };
+    walk(root);
+    expect(missing).toEqual([]);
   });
 });

@@ -281,20 +281,13 @@
   color: var(--c-text);
   border: 1px solid var(--c-line-strong);
 }
-
-/* timeline slot (replaced by the timeline component in step 2.4) */
-.shell-timeline-slot {
+/* timeline region */
+.shell-timeline {
   position: absolute;
   left: var(--sp-gutter);
   right: var(--sp-gutter);
-  bottom: 26px;
-  height: 92px;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  color: var(--c-text3);
-  border: 1px dashed var(--c-line);
+  bottom: 22px;
+  animation: shell-in var(--m-slow) 200ms var(--m-steps) both;
 }
 
 @keyframes shell-in {
@@ -361,9 +354,8 @@
   .shell-phase-name {
     font-size: var(--fs-lg);
   }
-  .shell-timeline-slot {
-    height: 64px;
-    bottom: 16px;
+  .shell-timeline {
+    bottom: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

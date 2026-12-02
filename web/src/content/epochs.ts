@@ -125,11 +125,11 @@ export function buildEpochs(cosmo: Cosmology, presentS: number): Epoch[] {
     {
       id: 'cosmic-noon',
       key: true,
-      label: 'Cosmic noon (peak star formation)',
+      label: 'Cosmic noon',
       short: 'Cosmic noon',
       startS: atZ(2),
       provenance: 'observed',
-      basis: 'Madau & Dickinson 2014',
+      basis: 'Peak of cosmic star formation · Madau & Dickinson 2014',
     },
     {
       id: 'solar-system',
