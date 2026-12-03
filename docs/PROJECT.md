@@ -248,8 +248,28 @@ An `EraModel` maps `t` to a set of weights (`cmbOpacity`, `plasmaHeat`, `webCont
 | Search | **MiniSearch** (in a worker) over a prebuilt alias index | Fuzzy + prefix search, tiny, fast; supports a few hundred thousand names | Server search: unnecessary for MVP |
 | Data format | Binary `Float32Array`/`Uint16Array` tiles + JSON manifests; optional Draco/meshopt compression for meshes | Zero-parse loading, streamable | CSV/JSON for bulk data: too slow and too big |
 | Data pipeline | **Python** (astropy, numpy, pandas, astroquery, healpy) | Astronomy's own tooling; correct coordinate transforms and cosmology | A runtime backend: **not needed**. The app is static, so hosting is cheap and simple |
-| Hosting | Static host + CDN (Cloudflare Pages / Netlify / GitHub Pages + R2 for large data) | No server to run | — |
+| Simulation compute | **WebGPU compute** (many-body) + **Rust → WebAssembly** in Web Workers (float64, tree/precision work) in the browser; **native Rust** (or established codes) offline | See §6.1 | A live simulation server (C++/Rust): cost per user, latency on every scrub; C++/Emscripten for our own kernels |
+| Hosting | Static host + CDN that can send COOP/COEP headers: **Cloudflare Pages or Netlify** (+ R2/object storage for large data) | No server to run; COOP/COEP enable `SharedArrayBuffer` for multi-threaded WebAssembly (§6.1) | GitHub Pages: cannot set those headers |
 | Testing | **Vitest** (math, cosmology, frames), **Playwright** (smoke + visual snapshots) | Scientific numbers must be verified against astropy reference outputs | — |
+
+### 6.1 Compute architecture (decision, 2026-12-03)
+
+Heavy physics, such as gravity between many bodies, does **not** run on a live server. Every user scrubs time independently, so a server would need one simulation per user. That gives cost growing with the user count, network delay on every scrub, and less raw throughput than the user's own GPU. Computation is split into three tiers:
+
+| Tier | What | Technology | Scale (order of magnitude, to be measured) |
+|---|---|---|---|
+| **1 — Analytic / precomputed** (most of what users see) | Expansion a(t), cosmic web growth (Zel'dovich), Kepler orbits, catalogue positions | TypeScript + GPU shaders | Unlimited (formula per object) |
+| **2 — Live, in the browser** | Gravity between many bodies, collisions, clusters | **WebGPU compute shaders** for many-body forces (float32); **Rust → WebAssembly** in Web Workers for tree building, high-precision (float64) integration and anything that maps poorly to the GPU | Direct summation ~10⁵ bodies; tree (Barnes–Hut) ~10⁶ |
+| **3 — Offline** | Large simulations, data processing, tiles | **Native Rust** (same crates as tier 2) or established codes (e.g. GADGET-4, SWIFT); Python for catalogues | Unbounded; results ship as static data |
+
+- **Rust over C++** for our own kernels: one codebase compiles to WebAssembly (browser) and native (offline runs), mature tooling (`wasm-bindgen`, `wasm-pack`), memory safety.
+- **Float64 matters:** WebGPU has no 64-bit floats, so precise orbit integration belongs in Rust/WebAssembly, while bulk many-body forces belong on the GPU.
+- **Time travel with integrated simulations:** they are not cheaply reversible, so they store keyframes while running (§5.1), and long or large runs are pre-baked in tier 3.
+- **Hosting consequence:** multi-threaded WebAssembly needs `SharedArrayBuffer`, which needs the COOP/COEP response headers, so the host must allow custom headers (Cloudflare Pages / Netlify, not GitHub Pages).
+
+**Follow-ups (not now):**
+- Phase 10: add a fixed-step `SimulationSystem` hook to the engine (deferred in §14.3), able to run in a worker.
+- Phase 10/11 prototype: one gravity kernel as Rust → WebAssembly vs WebGPU on the same scene, measured on the reference machine, to replace the estimates above with numbers.
 
 ---
 
@@ -290,7 +310,7 @@ Every phase ends with: a review, a bug check, a performance check (fps on a refe
 | **7** | Multi-scale | Galaxy impostor → procedural galaxy → Milky Way stars → solar system → planet transitions | Seamless zoom from cosmic web to Earth |
 | **8** | Astronomical data | Pipeline: HYG, 2MRS/Cosmicflows, OpenNGC, NASA Exoplanet Archive, JPL elements; LOD tiles | Real objects in correct positions (spot-checked against SIMBAD); initial load under ~10 MB |
 | **9** | Interaction | Picking, search palette, info panel, go-to, aliases | "M31", "Andromeda" and "NGC 224" all find the same object; panel shows only sourced fields |
-| **10** | Physics | Kepler orbits with date control; exoplanet orbits where elements exist; stellar colour/age | Planet positions within ~1° of JPL Horizons for ±100 yr |
+| **10** | Physics | Kepler orbits with date control; exoplanet orbits where elements exist; stellar colour/age; `SimulationSystem` hook; Rust→WASM vs WebGPU gravity prototype (§6.1) | Planet positions within ~1° of JPL Horizons for ±100 yr |
 | **11** | Optimization | Profiling, streaming, workers, WebGPU evaluation, mobile/low-end path | Reference low-end laptop ≥ 30 fps; no long tasks > 100 ms during flight |
 | **12** | Immersive experience | Guided journeys, narration hooks, ambient sound, light-cone mode, discovery missions | User-tested journeys |
 
@@ -536,3 +556,4 @@ Times derive from our cosmology where they are model-defined. Observationally un
 | 2026-11-30 | 2 | 2.2–2.3: design tokens (`ui/theme/tokens.ts` → CSS variables), WCAG contrast tests (2.B) assuming a blurred bright-starfield backdrop of rgb(70, 78, 90) behind panels, token-only colour check in `npm run check` (2.A), main-screen shell with live telemetry, current epoch and breakpoints; no overflow at 1440/1024/768/375 px. Dev panel on the backtick key; `?view=dev` keeps the Phase 1 view. 73 tests. |
 | 2026-12-02 | 2 | 2.4: timeline component (`ui/timeline/`): segmented ruler, 7 labelled key epochs (jump buttons in two rows) + minor epoch ticks, uncertain ranges hatched, live playhead with flag, hover readout, drag scrubbing (pauses and resumes playback), keyboard (arrows, Shift = fine, PageUp/Down, Home/End), play/pause/reverse/rate (real time … 1 Gyr/s). **2.G measured:** playback adds 0.08–0.10 ms main-thread time per frame (paused 0.27 ms → playing 0.35 ms; first version cost 1.1 ms and was fixed by throttling text readouts to 20 Hz and moving the playhead imperatively). Fixes found while testing: token generator emitted camelCase CSS variables (`--c-lineStrong`) so `var(--c-line-strong)` silently resolved to nothing — now kebab-case, and a test fails on any undefined `var(--…)`; epoch buttons were inside `role="slider"` (hidden from assistive tech) — slider is now a sibling element; tick labels collided below 1280 px — primary/secondary labels with spacing tests. 79 tests. |
 | 2026-12-02 | 2 | 2.4b (requested): **zoomable timeline** — wheel/pinch zoom around the cursor, Shift+wheel or horizontal scroll to pan, −/+/Fit buttons, keys + − 0; zoom from ×1 to ×10¹³ (≈ 0.8-day window; track positions near the present resolve ~1 min, see `view.ts`). Adaptive ticks (`viewTicks.ts`): log decades with 2×/5×/1–9× fill-ins, linear nice steps with "anchor + offsets" labels when more than 3 decimals would be needed, and UTC calendar years → months → days → hours near the present; flag and hover switch to UTC date-time there. Overview strip while zoomed (where you are; click/drag to pan). The view follows the playhead when time moves (playback, jumps, keys) but respects manual panning. Playback while zoomed adds 0.07 ms/frame. 92 tests. Part of Phase 5's "zoomable timeline" is therefore done; even-speed playback is still Phase 5. |
+| 2026-12-03 | — | Compute architecture decided (§6.1): three tiers — analytic/precomputed; in-browser WebGPU + Rust→WebAssembly; offline native Rust. No live simulation server. Hosting must support COOP/COEP headers (Cloudflare Pages / Netlify, not GitHub Pages). |
