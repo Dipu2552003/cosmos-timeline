@@ -1,0 +1,214 @@
+/* Search palette (Phase 2.5). Tokens only. */
+
+.sp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-palette);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh var(--sp-4) var(--sp-4);
+  background: color-mix(in srgb, var(--c-void) 55%, transparent);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+  animation: sp-fade var(--m-base) var(--m-ease) both;
+}
+
+.sp {
+  width: min(640px, 100%);
+  max-height: min(560px, 76vh);
+  display: flex;
+  flex-direction: column;
+  color: var(--c-text);
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line-strong);
+  backdrop-filter: blur(var(--blur));
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut))
+  );
+  animation: sp-rise var(--m-base) var(--m-ease) both;
+}
+
+.sp-field {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--c-line);
+}
+.sp-icon {
+  font-size: 18px;
+  color: var(--c-signal);
+}
+.sp-input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  font: inherit;
+  font-size: var(--fs-lg);
+  color: var(--c-text);
+  background: none;
+  border: 0;
+  outline: none;
+}
+.sp-input::placeholder {
+  color: var(--c-text3);
+}
+.sp kbd {
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--c-text3);
+  border: 1px solid var(--c-line);
+}
+
+.sp-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--sp-2) 0;
+}
+.sp-group + .sp-group {
+  margin-top: var(--sp-2);
+}
+.sp-group-label {
+  padding: var(--sp-1) var(--sp-4);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--c-text3);
+}
+.sp-option {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+.sp-option.is-active {
+  background: color-mix(in srgb, var(--c-text) 8%, transparent);
+  border-left-color: var(--c-signal);
+}
+.sp-glyph {
+  font-size: var(--fs-md);
+  text-align: center;
+  color: var(--c-text2);
+}
+.sp-option.is-active .sp-glyph {
+  color: var(--c-signal);
+}
+.sp-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sp-name {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-detail {
+  font-size: var(--fs-xs);
+  color: var(--c-text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp mark {
+  color: var(--c-signal);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sp-chips {
+  display: flex;
+  gap: var(--sp-1);
+}
+.sp-chip {
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--c-text2);
+  border: 1px solid var(--c-line-strong);
+  white-space: nowrap;
+}
+.sp-chip.is-sample {
+  color: var(--c-signal);
+  border-color: var(--c-signal);
+}
+
+.sp-empty {
+  padding: var(--sp-4);
+  color: var(--c-text2);
+}
+.sp-empty p {
+  margin: 0 0 var(--sp-2);
+}
+.sp-empty strong {
+  color: var(--c-text);
+}
+
+.sp-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-xs);
+  color: var(--c-text3);
+  border-top: 1px solid var(--c-line);
+}
+.sp-keys {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+@keyframes sp-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (max-width: 640px) {
+  .sp-backdrop {
+    padding-top: var(--sp-4);
+  }
+  .sp-keys,
+  .sp-esc {
+    display: none;
+  }
+  .sp-chip:not(.is-sample) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-backdrop,
+  .sp {
+    animation: none;
+  }
+}
+
+/* the field shows focus (the input itself would draw a second outline) */
+.sp .sp-input:focus-visible {
+  outline: none;
+}
+.sp-field:focus-within {
+  border-bottom-color: var(--c-signal);
+}

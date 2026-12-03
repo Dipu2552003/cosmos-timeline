@@ -45,6 +45,8 @@ export interface AppState {
   stats: EngineStats;
   /** Navigation request; `seq` increases on every request so repeats are seen. */
   presetRequest: { id: string; seq: number } | null;
+  /** Id of the selected object (search, picking), or null. */
+  selectedId: string | null;
 
   setTime(t: CosmicTime): void;
   /** Set time from years since the Big Bang (ignored if not finite). */
@@ -56,6 +58,7 @@ export interface AppState {
   /** Advance the clock by dt real seconds (called by the engine). */
   tick(dt: number): void;
   requestPreset(id: string): void;
+  select(id: string | null): void;
   setStats(s: EngineStats): void;
 }
 
@@ -86,6 +89,7 @@ export const createAppStore = (opts: StoreOptions = {}) => {
       loopError: null,
     },
     presetRequest: null,
+    selectedId: null,
 
     setTime: (t) => set({ time: clamp(t) }),
     setTimeYears: (years) => {
@@ -116,6 +120,7 @@ export const createAppStore = (opts: StoreOptions = {}) => {
       set({ time: t, playing: !atEnd });
     },
     requestPreset: (id) => set({ presetRequest: { id, seq: ++seq } }),
+    select: (id) => set({ selectedId: id }),
     setStats: (s) => set({ stats: s }),
   }));
 };

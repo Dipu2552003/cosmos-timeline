@@ -7,28 +7,73 @@
  * pointer-transparent except for its controls and panels.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
 import { formatDistance, fmt } from '@/core/units';
 import { buildEpochs } from '@/content/epochs';
 import { currentEpoch } from '@/content/currentEpoch';
+import { SAMPLE_OBJECTS } from '@/content/objects';
 import { PROVENANCE_LABEL } from '@/layers/Layer';
 import type { AppStore } from '@/state/store';
 import { cosmicTimeParts, sci } from '../format';
 import './shell.css';
 import { Timeline } from '../timeline/Timeline';
+import { SearchPalette } from '../search/SearchPalette';
 import { useDisplayTime } from '../useDisplayTime';
 
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLInputElement ||
+  t instanceof HTMLTextAreaElement ||
+  t instanceof HTMLSelectElement;
+
 export function Shell({ store }: { store: AppStore }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // "/" or Ctrl/⌘+K opens search from anywhere
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if ((k === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !isTyping(e.target))) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <div className="shell">
       <ShellFrame />
-      <TopBar store={store} />
+      <TopBar store={store} onSearch={() => setSearchOpen(true)} />
       <TelemetryColumn store={store} />
+      <SelectionStub store={store} />
       <div className="shell-timeline">
         <Timeline store={store} />
       </div>
+      {searchOpen && <SearchPalette store={store} onClose={() => setSearchOpen(false)} />}
     </div>
+  );
+}
+
+/** Temporary selection readout until the info panel lands (step 2.6). */
+function SelectionStub({ store }: { store: AppStore }) {
+  const id = useStore(store, (s) => s.selectedId);
+  const obj = SAMPLE_OBJECTS.find((o) => o.id === id);
+  if (!obj) return null;
+  return (
+    <aside className="shell-selection" aria-label="Selected object">
+      <p className="shell-label">Selected</p>
+      <p className="shell-selection-name">{obj.name}</p>
+      <p className="shell-selection-note">{obj.typeLabel} · details panel arrives in step 2.6</p>
+      <button
+        type="button"
+        className="shell-selection-clear"
+        onClick={() => store.getState().select(null)}
+      >
+        Clear
+      </button>
+    </aside>
   );
 }
 
@@ -44,7 +89,7 @@ function ShellFrame() {
   );
 }
 
-function TopBar({ store }: { store: AppStore }) {
+function TopBar({ store, onSearch }: { store: AppStore; onSearch: () => void }) {
   const playing = useStore(store, (s) => s.playing);
   const frame = useStore(store, (s) => s.stats.cameraFrame);
   return (
@@ -66,7 +111,9 @@ function TopBar({ store }: { store: AppStore }) {
         className="shell-search"
         type="button"
         aria-keyshortcuts="/ Control+K"
-        title="Search arrives in step 2.5"
+        aria-haspopup="dialog"
+        title="Search (/ or Ctrl+K)"
+        onClick={onSearch}
       >
         <span className="shell-search-icon" aria-hidden>
           ⌕
