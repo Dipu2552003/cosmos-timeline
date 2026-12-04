@@ -25,6 +25,8 @@ import {
 } from '@/search/search';
 import type { AppStore } from '@/state/store';
 import { timeText } from '../timeline/Timeline';
+import { createTrack, defaultSegments } from '../timeline/track';
+import { SearchPreview } from './SearchPreview';
 import './search.css';
 
 const KIND_GLYPH: Record<ResultKind, string> = {
@@ -61,6 +63,16 @@ export function SearchPalette({ store, onClose }: { store: AppStore; onClose: ()
         SAMPLE_OBJECTS,
       ),
     [epochs],
+  );
+
+  const previewCtx = useMemo(
+    () => ({
+      epochs,
+      objects: SAMPLE_OBJECTS,
+      cosmology,
+      track: createTrack(defaultSegments(presentS)),
+    }),
+    [epochs, cosmology, presentS],
   );
 
   const [query, setQuery] = useState('');
@@ -181,41 +193,44 @@ export function SearchPalette({ store, onClose }: { store: AppStore; onClose: ()
           <kbd className="sp-esc">Esc</kbd>
         </div>
 
-        <div ref={listRef} id={listId} className="sp-list" role="listbox" aria-label="Results">
-          {groups.map((g, gi) => {
-            const headingId = `${uid}-g-${g.label}`;
-            return (
-              <div key={g.label} role="group" aria-labelledby={headingId} className="sp-group">
-                <div id={headingId} className="sp-group-label">
-                  {g.label}
+        <div className="sp-body">
+          <div ref={listRef} id={listId} className="sp-list" role="listbox" aria-label="Results">
+            {groups.map((g, gi) => {
+              const headingId = `${uid}-g-${g.label}`;
+              return (
+                <div key={g.label} role="group" aria-labelledby={headingId} className="sp-group">
+                  <div id={headingId} className="sp-group-label">
+                    {g.label}
+                  </div>
+                  {g.results.map((r, ri) => {
+                    const idx = groupStart[gi]! + ri;
+                    return (
+                      <Option
+                        key={`${r.entry.kind}-${r.entry.id}`}
+                        id={optionId(idx)}
+                        result={r}
+                        active={idx === activeIndex}
+                        onHover={() => setActive(idx)}
+                        onChoose={() => choose(r)}
+                      />
+                    );
+                  })}
                 </div>
-                {g.results.map((r, ri) => {
-                  const idx = groupStart[gi]! + ri;
-                  return (
-                    <Option
-                      key={`${r.entry.kind}-${r.entry.id}`}
-                      id={optionId(idx)}
-                      result={r}
-                      active={idx === activeIndex}
-                      onHover={() => setActive(idx)}
-                      onChoose={() => choose(r)}
-                    />
-                  );
-                })}
+              );
+            })}
+            {hasQuery && flat.length === 0 && (
+              <div className="sp-empty" role="status">
+                <p>
+                  No matches for <strong>“{query.trim()}”</strong>.
+                </p>
+                <p>
+                  Try a common name (Andromeda), a catalogue number (M31, NGC 224) or an epoch (CMB,
+                  first stars). Full catalogues arrive in Phase 8.
+                </p>
               </div>
-            );
-          })}
-          {hasQuery && flat.length === 0 && (
-            <div className="sp-empty" role="status">
-              <p>
-                No matches for <strong>“{query.trim()}”</strong>.
-              </p>
-              <p>
-                Try a common name (Andromeda), a catalogue number (M31, NGC 224) or an epoch (CMB,
-                first stars). Full catalogues arrive in Phase 8.
-              </p>
-            </div>
-          )}
+            )}
+          </div>
+          <SearchPreview id={`${uid}-preview`} result={flat[activeIndex]} ctx={previewCtx} />
         </div>
 
         <div className="sp-footer">
