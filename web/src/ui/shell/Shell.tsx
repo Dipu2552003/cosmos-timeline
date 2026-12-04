@@ -12,13 +12,13 @@ import { useStore } from 'zustand';
 import { formatDistance, fmt } from '@/core/units';
 import { buildEpochs } from '@/content/epochs';
 import { currentEpoch } from '@/content/currentEpoch';
-import { SAMPLE_OBJECTS } from '@/content/objects';
 import { PROVENANCE_LABEL } from '@/layers/Layer';
 import type { AppStore } from '@/state/store';
 import { cosmicTimeParts, sci } from '../format';
 import './shell.css';
 import { Timeline } from '../timeline/Timeline';
 import { SearchPalette } from '../search/SearchPalette';
+import { InfoPanel } from '../panel/InfoPanel';
 import { useDisplayTime } from '../useDisplayTime';
 
 const isTyping = (t: EventTarget | null) =>
@@ -29,51 +29,32 @@ const isTyping = (t: EventTarget | null) =>
 export function Shell({ store }: { store: AppStore }) {
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // "/" or Ctrl/⌘+K opens search from anywhere
+  // "/" or Ctrl/⌘+K opens search from anywhere; Esc closes the info panel
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if ((k === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !isTyping(e.target))) {
         e.preventDefault();
         setSearchOpen(true);
+      } else if (e.key === 'Escape' && !e.defaultPrevented && !searchOpen) {
+        if (store.getState().selectedId !== null) store.getState().select(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [searchOpen, store]);
 
   return (
     <div className="shell">
       <ShellFrame />
       <TopBar store={store} onSearch={() => setSearchOpen(true)} />
       <TelemetryColumn store={store} />
-      <SelectionStub store={store} />
+      <InfoPanel store={store} />
       <div className="shell-timeline">
         <Timeline store={store} />
       </div>
       {searchOpen && <SearchPalette store={store} onClose={() => setSearchOpen(false)} />}
     </div>
-  );
-}
-
-/** Temporary selection readout until the info panel lands (step 2.6). */
-function SelectionStub({ store }: { store: AppStore }) {
-  const id = useStore(store, (s) => s.selectedId);
-  const obj = SAMPLE_OBJECTS.find((o) => o.id === id);
-  if (!obj) return null;
-  return (
-    <aside className="shell-selection" aria-label="Selected object">
-      <p className="shell-label">Selected</p>
-      <p className="shell-selection-name">{obj.name}</p>
-      <p className="shell-selection-note">{obj.typeLabel} · details panel arrives in step 2.6</p>
-      <button
-        type="button"
-        className="shell-selection-clear"
-        onClick={() => store.getState().select(null)}
-      >
-        Clear
-      </button>
-    </aside>
   );
 }
 
