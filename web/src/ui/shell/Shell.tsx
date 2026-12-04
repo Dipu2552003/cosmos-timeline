@@ -7,7 +7,7 @@
  * pointer-transparent except for its controls and panels.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { formatDistance, fmt } from '@/core/units';
 import { buildEpochs } from '@/content/epochs';
@@ -19,41 +19,146 @@ import './shell.css';
 import { Timeline } from '../timeline/Timeline';
 import { SearchPalette } from '../search/SearchPalette';
 import { InfoPanel } from '../panel/InfoPanel';
+import { ShortcutsHelp } from '../help/ShortcutsHelp';
+import { matchShortcut, stepRate, type KeyLike } from '../shortcuts';
 import { useDisplayTime } from '../useDisplayTime';
+import { useIdle } from '../useIdle';
 
-const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLInputElement ||
-  t instanceof HTMLTextAreaElement ||
-  t instanceof HTMLSelectElement;
+const IDLE_MS = 5000;
+const AUTO_HIDE_KEY = 'utt.autoHide';
+
+function targetKind(t: EventTarget | null): KeyLike['targetKind'] {
+  if (
+    t instanceof HTMLInputElement ||
+    t instanceof HTMLTextAreaElement ||
+    t instanceof HTMLSelectElement ||
+    (t instanceof HTMLElement && t.isContentEditable)
+  ) {
+    return 'text';
+  }
+  return t instanceof HTMLButtonElement ? 'button' : 'other';
+}
+
+/** Per-viewer preference (browser storage may be unavailable: default on). */
+function readAutoHide(): boolean {
+  try {
+    return localStorage.getItem(AUTO_HIDE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+function writeAutoHide(on: boolean): void {
+  try {
+    localStorage.setItem(AUTO_HIDE_KEY, on ? 'on' : 'off');
+  } catch {
+    // non-essential preference
+  }
+}
 
 export function Shell({ store }: { store: AppStore }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [cinema, setCinema] = useState(false);
+  const [autoHide, setAutoHide] = useState(readAutoHide);
+  const chromeRef = useRef<HTMLDivElement>(null);
 
-  // "/" or Ctrl/⌘+K opens search from anywhere; Esc closes the info panel
+  // Idle auto-hide: never while a dialog is open or the pointer rests on the UI.
+  const idle = useIdle(IDLE_MS, autoHide && !cinema, () => {
+    if (searchOpen || helpOpen) return true;
+    return !!chromeRef.current?.querySelector(
+      '.shell-top:hover, .shell-telemetry:hover, .ip:hover, .shell-timeline:hover',
+    );
+  });
+
+  // hide the mouse cursor together with the interface
+  useEffect(() => {
+    document.documentElement.classList.toggle('hide-cursor', idle || cinema);
+    return () => document.documentElement.classList.remove('hide-cursor');
+  }, [idle, cinema]);
+
+  // global shortcuts (definitions in ../shortcuts.ts)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      if ((k === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !isTyping(e.target))) {
-        e.preventDefault();
-        setSearchOpen(true);
-      } else if (e.key === 'Escape' && !e.defaultPrevented && !searchOpen) {
-        if (store.getState().selectedId !== null) store.getState().select(null);
+      if (e.defaultPrevented) return; // handled by a focused component (palette, dialog)
+      const action = matchShortcut({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        targetKind: targetKind(e.target),
+      });
+      if (!action) return;
+      if ((searchOpen || helpOpen) && action !== 'search') return; // dialogs own the keyboard
+      const s = store.getState();
+      e.preventDefault();
+      switch (action) {
+        case 'search':
+          setHelpOpen(false);
+          setSearchOpen(true);
+          break;
+        case 'help':
+          setHelpOpen(true);
+          break;
+        case 'playPause':
+          s.togglePlaying();
+          break;
+        case 'reverse':
+          s.reverse();
+          break;
+        case 'slower':
+          s.setRate(stepRate(s.rate, -1));
+          break;
+        case 'faster':
+          s.setRate(stepRate(s.rate, 1));
+          break;
+        case 'focusTimeline':
+          setCinema(false);
+          chromeRef.current?.querySelector<HTMLElement>('.tl-slider')?.focus();
+          break;
+        case 'cinema':
+          setCinema((c) => !c);
+          break;
+        case 'escape':
+          if (cinema) setCinema(false);
+          else if (s.selectedId !== null) s.select(null);
+          break;
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, store]);
+  }, [searchOpen, helpOpen, cinema, store]);
 
   return (
-    <div className="shell">
-      <ShellFrame />
-      <TopBar store={store} onSearch={() => setSearchOpen(true)} />
-      <TelemetryColumn store={store} />
-      <InfoPanel store={store} />
-      <div className="shell-timeline">
-        <Timeline store={store} />
+    <div className={`shell${idle ? ' is-idle' : ''}${cinema ? ' is-cinema' : ''}`}>
+      <div ref={chromeRef} className="shell-chrome" inert={cinema}>
+        <ShellFrame />
+        <TopBar
+          store={store}
+          onSearch={() => setSearchOpen(true)}
+          onHelp={() => setHelpOpen(true)}
+        />
+        <TelemetryColumn store={store} />
+        <InfoPanel store={store} />
+        <div className="shell-timeline">
+          <Timeline store={store} />
+        </div>
       </div>
+      {cinema && (
+        <p className="shell-cinema-hint" role="status">
+          Cinema mode · press <kbd>C</kbd> or <kbd>Esc</kbd> to show the interface
+        </p>
+      )}
       {searchOpen && <SearchPalette store={store} onClose={() => setSearchOpen(false)} />}
+      {helpOpen && (
+        <ShortcutsHelp
+          onClose={() => setHelpOpen(false)}
+          autoHide={autoHide}
+          onAutoHide={(v) => {
+            setAutoHide(v);
+            writeAutoHide(v);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -70,7 +175,15 @@ function ShellFrame() {
   );
 }
 
-function TopBar({ store, onSearch }: { store: AppStore; onSearch: () => void }) {
+function TopBar({
+  store,
+  onSearch,
+  onHelp,
+}: {
+  store: AppStore;
+  onSearch: () => void;
+  onHelp: () => void;
+}) {
   const playing = useStore(store, (s) => s.playing);
   const frame = useStore(store, (s) => s.stats.cameraFrame);
   return (
@@ -101,6 +214,17 @@ function TopBar({ store, onSearch }: { store: AppStore; onSearch: () => void }) 
         </span>
         <span className="shell-search-text">Query object or epoch</span>
         <kbd>Ctrl K</kbd>
+      </button>
+      <button
+        className="shell-help"
+        type="button"
+        aria-label="Keyboard shortcuts"
+        aria-keyshortcuts="?"
+        aria-haspopup="dialog"
+        title="Keyboard shortcuts (?)"
+        onClick={onHelp}
+      >
+        ?
       </button>
     </header>
   );

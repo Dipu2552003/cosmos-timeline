@@ -169,3 +169,9 @@ body,
   right: 16px;
   top: 64px;
 }
+
+/* cinema / idle: hide the pointer together with the interface */
+.hide-cursor,
+.hide-cursor * {
+  cursor: none !important;
+}

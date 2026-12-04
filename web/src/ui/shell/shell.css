@@ -16,7 +16,7 @@
 .shell aside {
   pointer-events: auto;
 }
-.shell::before {
+.shell-chrome::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -361,5 +361,84 @@
 @media (prefers-reduced-motion: reduce) {
   .shell * {
     animation: none !important;
+  }
+}
+
+/* ---- auto-hide and cinema mode (2.7) ---- */
+.shell-chrome {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--m-slow) var(--m-ease);
+}
+.shell.is-idle .shell-chrome {
+  opacity: 0;
+  transition-duration: 900ms;
+}
+.shell.is-idle .shell-chrome * {
+  pointer-events: none !important;
+}
+.shell.is-cinema .shell-chrome {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--m-slow) var(--m-ease),
+    visibility 0s linear var(--m-slow);
+}
+.shell-cinema-hint {
+  position: absolute;
+  left: 50%;
+  bottom: var(--sp-6);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-xs);
+  color: var(--c-text2);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  white-space: nowrap;
+  animation: shell-hint 3.2s var(--m-ease) both;
+}
+.shell-cinema-hint kbd {
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  color: var(--c-text);
+  border: 1px solid var(--c-line-strong);
+}
+@keyframes shell-hint {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* top bar: search + help side by side */
+.shell-top > .shell-search {
+  margin-left: auto;
+}
+.shell-help {
+  width: 36px;
+  height: 36px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--c-text2);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  backdrop-filter: blur(var(--blur));
+  cursor: pointer;
+}
+.shell-help:hover {
+  color: var(--c-text);
+  border-color: var(--c-text2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-chrome,
+  .shell-cinema-hint {
+    transition: none !important;
   }
 }
