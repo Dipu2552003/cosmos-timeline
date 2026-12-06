@@ -1,6 +1,6 @@
 # Universe Through Time — Project Document
 
-> Status: **Phase 1 (Foundation) complete and committed. Phase 2 (Visual design) defined in §15, awaiting approval.**
+> Status: **Phases 1 (Foundation) and 2 (Visual design) complete and approved. Phase 3 (Core 3D environment) defined in §16, awaiting approval.**
 > This is the living project document. It records architecture, decisions, progress, open tasks and known limitations, and is updated at the end of every phase.
 
 ---
@@ -480,7 +480,7 @@ An own review and an independent review were run on the Phase 1 code. Everything
 
 ## 15. Phase 2 — Visual design: objective and acceptance criteria
 
-> Status: **approved and in progress.** Step 2.1 decision (2026-11-30): **Direction B, "Telemetry"** — a precise scientific instrument: Red Hat Display + Red Hat Mono, ice-blue on void black, amber signal for "now" and primary actions, bracketed/cut-corner panels, a dense ruler timeline. Direction A ("Atlas") is kept only as an archived board.
+> Status: **complete — approved by you on 2026-12-06** (see §15.5). Step 2.1 decision (2026-11-30): **Direction B, "Telemetry"** — a precise scientific instrument: Red Hat Display + Red Hat Mono, ice-blue on void black, amber signal for "now" and primary actions, bracketed/cut-corner panels, a dense ruler timeline. Direction A ("Atlas") is kept only as an archived board.
 
 **Objective:** define and build the visual language and the interface layer of the app: design tokens, the main-screen layout, and the real UI components (timeline, search palette, info panel, HUD readouts, cinema mode), shown over the live 3D view and driven by mock data where the engine doesn't provide data yet. The result should feel like "the universe is the interface", and it must be approved by you before later phases wire it up.
 
@@ -545,7 +545,100 @@ Times derive from our cosmology where they are model-defined. Observationally un
 
 ---
 
-## 16. Progress log
+### 15.5 Phase 2 — results and review
+
+**Result:** approved by you on 2026-12-06 after reviewing the gallery (`?view=gallery`) and the live main view.
+
+| # | Criterion | Result |
+|---|---|---|
+| 2.A | Direction chosen; tokens only | Met. Telemetry; `npm run lint:tokens` blocks raw colours in `src/ui`; a test fails on any undefined `var(--…)` |
+| 2.B | Contrast ≥ 4.5:1 | Met. All text tokens on the void, on panels, and on panels over a bright backdrop (tokens.test.ts) |
+| 2.C | Timeline mapping | Met. Monotonic and round-trip tests; adaptive ticks tested at every zoom from ×1 to ×10¹³ |
+| 2.D | All components in all states | Met. Gallery |
+| 2.E | Keyboard, focus, ARIA, reduced motion | **Partly.** Every key path verified by automation; `prefers-reduced-motion` honoured; **a manual screen-reader pass is still open** (carried forward) |
+| 2.F | No overflow at 1440/1024/768/375 | Met |
+| 2.G | UI < 1 ms/frame while playing | Met. +0.08–0.10 ms (0.07 ms zoomed) |
+| 2.H | Check passes, no console errors | Met. 110 tests |
+| 2.I | Your approval | Met. 2026-12-06 |
+
+**Delivered beyond the plan (on request):** a zoomable timeline (part of Phase 5, pulled forward) and a search preview pane. Also recorded: the compute architecture decision (§6.1).
+
+**Bugs found by testing and fixed during the phase:**
+- CSS variables silently undefined (camelCase vs kebab-case).
+- Epoch buttons hidden from assistive tech inside `role="slider"`.
+- First timeline draft cost 1.1 ms/frame.
+- Colliding tick labels.
+- Duplicate labels at mid zoom.
+- Manual panning undone by follow-playhead.
+- Loose search matches outranking relevant ones.
+- Hero readout overflowing at 10⁻³⁶ s.
+- Timeline label rules keyed to viewport rather than timeline width (now container queries).
+
+**Decisions recorded:**
+- Real components plus a gallery instead of static mockups.
+- Sample objects always flagged "Sample data".
+- Catalogue values are shown "as observed today", with a note when viewing the past.
+- Shortcuts are defined once (`ui/shortcuts.ts`).
+- Per-viewer preferences use browser storage with safe fallback.
+
+**Carried forward:**
+- Manual screen-reader pass (NVDA/VoiceOver) — before public release.
+- Two-finger pinch-to-zoom on touch screens (−/+ buttons work).
+- Manual check that hovering a panel keeps the auto-hidden UI awake.
+- Even-speed playback (Phase 5).
+- Camera fly-to (Phase 4).
+- Production bundle > 500 kB, mostly Three.js (Phase 11 code-splitting).
+- Sample objects replaced by catalogues (Phase 8).
+
+---
+
+## 16. Phase 3 — Core 3D environment: objective and acceptance criteria
+
+> Status: **proposed, awaiting approval.**
+
+**Objective:** replace the Phase 1 test patterns with a rendering pipeline and a starfield that look like space. This means physically motivated star colours and brightness, HDR with bloom and filmic tone mapping, a settled depth-buffer strategy for 10⁻³ m … 10²⁷ m, shaders that are safe at cosmic distances, and an automatic quality governor so it stays smooth on weaker hardware. This is the visual foundation every later phase draws on.
+
+**Reference machine:** this development PC (NVIDIA GeForce GTX 1060 6GB, a 2016 mid-range GPU) at 1440 × 900 in the browser pane. A "low tier" is simulated by forcing the lowest quality settings.
+
+### 16.1 Steps
+
+| Step | What |
+|---|---|
+| 3.0 | **Render pipeline:** half-float HDR render target → bloom → filmic tone mapping (AgX) → output with dithering. Pipeline stages can be switched in the dev panel for comparison |
+| 3.1 | **Depth strategy decision:** measure reversed-Z with a float depth attachment (needs `EXT_clip_control`) against the current logarithmic depth buffer on a z-fighting test and a fill-rate test. Keep the winner with the other as fallback; record it (§14.2 follow-up) |
+| 3.2 | **Cosmic-scale shader safety:** a shared shader chunk for camera-relative distance and brightness that never squares view-space coordinates (float32 overflows at ~1e19 m squared); a test scene from 1 m to 10²⁷ m |
+| 3.3 | **Star renderer** (instanced point sprites): colour from temperature via the blackbody → sRGB curve; brightness from luminosity and distance (inverse-square, magnitudes); a point-spread sprite that stays sharp (no blobs); near stars as spheres with limb darkening |
+| 3.4 | **Procedural galaxy starfield** (labelled *Procedural*): ~100k–1M stars in an exponential disk + bulge with spiral density, and a realistic distribution of stellar types and temperatures. It's a placeholder until the real catalogues in Phase 8 and is replaced, not extended, then |
+| 3.5 | **Quality governor:** watches frame time; adjusts pixel ratio, bloom resolution and particle budget in tiers (low/medium/high) with hysteresis; manual override in the help/settings overlay |
+| 3.6 | **New default scene:** the main view shows a sun-like star inside the procedural galaxy, with the cosmic web far behind. The precision lab moves to `?view=dev` only |
+| 3.7 | **Review:** performance numbers, screenshots in the gallery, your visual sign-off |
+
+### 16.2 Acceptance criteria
+
+| # | Criterion | How it is verified |
+|---|---|---|
+| 3.A | HDR → bloom → AgX tone mapping → sRGB output, no visible banding in dark gradients | Visual check + toggles in the dev panel |
+| 3.B | Depth decision made from measurements; no z-fighting or clipping for objects from 1 mm to 10²⁷ m | Test scene and recorded numbers |
+| 3.C | Star colours match the blackbody curve (e.g. 3,000 K orange, 5,800 K near-white, 10,000 K blue-white) within a stated tolerance; 5 magnitudes = ×100 in flux | Unit tests against reference values |
+| 3.D | ≥ 60 fps with ≥ 100k stars at high tier on the reference machine; ≥ 30 fps at low tier | Measured in the browser, recorded here |
+| 3.E | The governor lowers quality within ~2 s of sustained frame time > 20 ms and raises it again with hysteresis (no oscillation) | Unit tests on simulated frame-time series + live check |
+| 3.F | Star/point shaders valid at camera distances from 1 m to 10²⁷ m (no NaN, flicker or vanishing) | Test scene sweep |
+| 3.G | It looks like space: sharp stars, natural colours, no cartoon glow | Your visual sign-off on screenshots and the live view |
+| 3.H | `npm run check` passes; no console errors; UI frame budget from Phase 2 still holds | CI command + browser |
+
+### 16.3 Out of scope for Phase 3
+
+- Navigation and fly-to (Phase 4).
+- Timeline-driven era visuals (Phase 6).
+- Real catalogues (Phase 8).
+- WebGPU (Phase 11).
+- Nebulae and volumetric effects (Phase 6–7).
+
+**Rough effort:** 1–2 weeks. The main risks are visual taste (3.G) and performance on the 2016 GPU with bloom at full resolution (3.D). The governor exists to handle the second.
+
+---
+
+## 17. Progress log
 
 | Date | Phase | Notes |
 |---|---|---|
@@ -562,3 +655,5 @@ Times derive from our cosmology where they are model-defined. Observationally un
 | 2026-12-04 | 2 | 2.6: **info panel** (`ui/panel/InfoPanel.tsx`). Opens on selection (search; picking in Phase 9), closes with × or Esc. Shows name, aliases, provenance and type chips, sample flag, all facts with uncertain values marked ±, **partial-data placeholders** for expected but missing fields ("not in catalogue", per kind in `content/objectCatalog.ts`), summary, sources, and a disabled "Fly to" stating it arrives in Phase 4. **Time honesty:** when the timeline is not at the present, a note says the values describe the object as observed today. States: loading (skeleton), ready, error (not found); async catalogue API with a synchronous cache path for Phase 8. Focus moves to the panel heading on selection. Bottom sheet below 960 px. Replaces the temporary selection readout. 105 tests. Loading/error states will be shown in the 2.8 gallery (sample data is always in memory). |
 | 2026-12-04 | 2 | 2.7: **cinema mode and shortcuts.** Shortcuts are defined once (`ui/shortcuts.ts`) and drive both the global handler and the `?` help overlay: Space play/pause, R reverse, [ ] slower/faster, T focus timeline, / or Ctrl+K search, Esc close (search → help → cinema → panel), C cinema, ? help, ` dev panel; keys never fire while typing, and a focused button keeps Space. **Auto-hide:** the interface fades after 5 s without activity (cursor hidden too) unless a dialog is open or the pointer rests on the top bar, telemetry, panel or timeline; any input restores it; per-viewer on/off in the help overlay (localStorage, safe when unavailable). **Cinema mode (C):** hides all chrome and makes it `inert` until C/Esc; a hint appears briefly. Verified in browser; hover keep-awake relies on CSS `:hover` and was not automatable (manual check). 110 tests. |
 | 2026-12-06 | 2 | 2.8: **design gallery** at `?view=gallery` (no 3D engine): acceptance checklist, foundations (colour tokens with computed contrast ratios, type scale), and every component in its states using the real components with isolated stores — top bar (paused/playing), telemetry (today, recombination, first stars, 10⁻³⁶ s), timeline (full, playing reversed, zoomed at cosmic noon, zoomed near today), search (suggestions, grouped results, alias match, no results), info panel (ready, partial data, uncertain + time note, loading, error), shortcuts overlay, cinema hint, and a live 375 px phone frame. **Found and fixed via the gallery:** the hero time overflowed at 10⁻³⁶ s (long values now shrink); timeline label hiding used viewport media queries, now **container queries** on the timeline's own width; zoomed tick spacing now follows the ruler's measured pixel width. Components gained embedding props (`initialView`, `initialQuery`, `embedded`). 110 tests. Awaiting the design sign-off (criterion 2.I). |
+| 2026-12-06 | 2 | **Phase 2 approved** by you. Results and review in §15.5 (screen-reader pass carried forward). |
+| 2026-12-06 | 3 | Phase 3 (Core 3D environment) defined in §16, awaiting approval. |
