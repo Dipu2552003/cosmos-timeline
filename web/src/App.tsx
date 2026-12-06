@@ -8,13 +8,14 @@ import { Shell } from '@/ui/shell/Shell';
 import { buildBoardData, type BoardData } from '@/design/boards/boardData';
 import { BoardAtlas } from '@/design/boards/BoardAtlas';
 import { BoardTelemetry } from '@/design/boards/BoardTelemetry';
+import { Gallery } from '@/design/gallery/Gallery';
 
-/** `main` = product UI; `dev` = Phase 1 diagnostics; boards = archived Phase 2.1 style boards. */
-type View = 'main' | 'dev' | 'board-a' | 'board-b';
+/** `main` = product UI; `dev` = Phase 1 diagnostics; `gallery` = Phase 2 component review; boards = archived Phase 2.1 style boards. */
+type View = 'main' | 'dev' | 'gallery' | 'board-a' | 'board-b';
 
 function readView(): View {
   const v = new URLSearchParams(window.location.search).get('view');
-  return v === 'dev' || v === 'board-a' || v === 'board-b' ? v : 'main';
+  return v === 'dev' || v === 'gallery' || v === 'board-a' || v === 'board-b' ? v : 'main';
 }
 
 /** Returns an error message if WebGL 2 is unavailable, otherwise null. */
@@ -50,8 +51,13 @@ function useDevToggle(enabled: boolean): boolean {
 }
 
 export function App() {
-  const viewport = useRef<HTMLDivElement>(null);
   const [view] = useState(readView);
+  // the gallery renders real components with isolated stores and needs no 3D engine
+  return view === 'gallery' ? <Gallery /> : <MainApp view={view} />;
+}
+
+function MainApp({ view }: { view: Exclude<View, 'gallery'> }) {
+  const viewport = useRef<HTMLDivElement>(null);
   const [store] = useState(() => createAppStore());
   const [boardData] = useState(() =>
     view === 'board-a' || view === 'board-b' ? initBoards(store) : null,

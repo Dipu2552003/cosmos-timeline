@@ -50,7 +50,19 @@ const SUGGESTED = [
   'laniakea',
 ];
 
-export function SearchPalette({ store, onClose }: { store: AppStore; onClose: () => void }) {
+export function SearchPalette({
+  store,
+  onClose,
+  initialQuery = '',
+  embedded = false,
+}: {
+  store: AppStore;
+  onClose: () => void;
+  /** Pre-filled query (gallery). */
+  initialQuery?: string;
+  /** Rendered inside a page (gallery): no focus grabbing or scrolling. */
+  embedded?: boolean;
+}) {
   const { cosmology, timeMax } = store.getState();
   const presentS = timeMax.sinceBigBangS;
   const epochs = useMemo(() => buildEpochs(cosmology, presentS), [cosmology, presentS]);
@@ -75,7 +87,7 @@ export function SearchPalette({ store, onClose }: { store: AppStore; onClose: ()
     [epochs, cosmology, presentS],
   );
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -114,12 +126,14 @@ export function SearchPalette({ store, onClose }: { store: AppStore; onClose: ()
   // focus the input on open; restore focus to whatever had it on close
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    if (embedded) return;
     inputRef.current?.focus();
     return () => previous?.focus?.();
-  }, []);
+  }, [embedded]);
 
   // keep the active option scrolled into view
   useEffect(() => {
+    if (embedded) return;
     document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: 'nearest' });
   });
 

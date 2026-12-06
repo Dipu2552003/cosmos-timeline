@@ -13,19 +13,23 @@ export function ShortcutsHelp({
   onClose,
   autoHide,
   onAutoHide,
+  embedded = false,
 }: {
   onClose: () => void;
   autoHide: boolean;
   onAutoHide: (v: boolean) => void;
+  /** Rendered inside a page (gallery): no focus grabbing. */
+  embedded?: boolean;
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    if (embedded) return;
     closeRef.current?.focus();
     return () => previous?.focus?.();
-  }, []);
+  }, [embedded]);
 
   return (
     <div

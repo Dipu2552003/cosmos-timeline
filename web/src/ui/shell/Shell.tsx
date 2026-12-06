@@ -175,7 +175,7 @@ function ShellFrame() {
   );
 }
 
-function TopBar({
+export function TopBar({
   store,
   onSearch,
   onHelp,
@@ -230,7 +230,7 @@ function TopBar({
   );
 }
 
-function TelemetryColumn({ store }: { store: AppStore }) {
+export function TelemetryColumn({ store }: { store: AppStore }) {
   const time = useDisplayTime(store);
   const range = useStore(store, (s) => s.stats.cameraDistance);
   const { cosmology, timeMax } = store.getState();
@@ -244,7 +244,7 @@ function TelemetryColumn({ store }: { store: AppStore }) {
   return (
     <section className="shell-telemetry" aria-label="Current cosmic state">
       <p className="shell-label">Cosmic time</p>
-      <p className="shell-hero" aria-live="off">
+      <p className={`shell-hero${sci(t.value).length > 5 ? ' is-long' : ''}`} aria-live="off">
         <span className="shell-hero-prefix">T+</span>
         {sci(t.value)}
         <span className="shell-hero-unit">{t.unit}</span>

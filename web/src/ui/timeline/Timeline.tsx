@@ -80,7 +80,13 @@ function isCalendarMode(track: Track, presentS: number, v: View, time: CosmicTim
   return spanYears < CALENDAR_SPAN_YEARS && presentS - time.sinceBigBangS < 1e4 * JULIAN_YEAR;
 }
 
-export function Timeline({ store }: { store: AppStore }) {
+export function Timeline({
+  store,
+  initialView = FULL_VIEW,
+}: {
+  store: AppStore;
+  initialView?: View;
+}) {
   const { cosmology, timeMin, timeMax } = store.getState();
   const presentS = timeMax.sinceBigBangS;
 
@@ -106,16 +112,33 @@ export function Timeline({ store }: { store: AppStore }) {
   const draggingRef = useRef(false);
   const resumeAfterDrag = useRef(false);
 
-  const [view, setViewState] = useState<View>(FULL_VIEW);
-  const viewRef = useRef<View>(FULL_VIEW);
+  const [view, setViewState] = useState<View>(initialView);
+  const viewRef = useRef<View>(initialView);
   const setView = useCallback((v: View) => {
     viewRef.current = v;
     setViewState(v);
   }, []);
 
+  // label spacing follows the ruler's real width (≥ ~70 px between labels)
+  const [rulerWidth, setRulerWidth] = useState(1000);
+  useEffect(() => {
+    const el = rulerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      if (entry) setRulerWidth(Math.max(1, entry.contentRect.width));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const ticks = useMemo(
-    () => buildViewTicks(track, view, { presentS, ageS: cosmology.ageSeconds }),
-    [track, view, presentS, cosmology],
+    () =>
+      buildViewTicks(
+        track,
+        view,
+        { presentS, ageS: cosmology.ageSeconds },
+        { minSpacing: Math.max(0.075, 70 / rulerWidth) },
+      ),
+    [track, view, presentS, cosmology, rulerWidth],
   );
 
   const calendar = useCallback(

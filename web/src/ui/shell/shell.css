@@ -442,3 +442,14 @@
     transition: none !important;
   }
 }
+
+/* long readouts (e.g. "1.00 × 10⁻³⁶") must fit the column */
+.shell-hero.is-long {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+@media (max-width: 640px) {
+  .shell-hero.is-long {
+    font-size: 24px;
+  }
+}
