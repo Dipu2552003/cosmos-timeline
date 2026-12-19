@@ -17,6 +17,7 @@ function ctx(g: FrameGraph, timeYears: number, distance = 1, mpu = 1): LayerCont
     cameraFrame: g.root,
     distanceToFrame: () => distance,
     metersPerUnit: () => mpu,
+    pixelRatio: 1,
   };
 }
 

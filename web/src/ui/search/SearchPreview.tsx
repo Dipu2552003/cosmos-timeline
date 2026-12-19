@@ -22,6 +22,8 @@ export interface PreviewContext {
   objects: readonly ObjectInfo[];
   cosmology: Cosmology;
   track: Track;
+  /** Objects the camera can fly to (empty in previews without a 3D view). */
+  navTargets?: readonly string[];
 }
 
 export function SearchPreview({
@@ -48,7 +50,10 @@ export function SearchPreview({
       {entry.kind === 'epoch' ? (
         <EpochPreview epoch={ctx.epochs.find((e) => e.id === entry.id)} ctx={ctx} />
       ) : (
-        <ObjectPreview obj={ctx.objects.find((o) => o.id === entry.id)} />
+        <ObjectPreview
+          obj={ctx.objects.find((o) => o.id === entry.id)}
+          canFly={!!ctx.navTargets?.includes(entry.id)}
+        />
       )}
     </section>
   );
@@ -129,7 +134,7 @@ function EpochPreview({ epoch, ctx }: { epoch: Epoch | undefined; ctx: PreviewCo
   );
 }
 
-function ObjectPreview({ obj }: { obj: ObjectInfo | undefined }) {
+function ObjectPreview({ obj, canFly }: { obj: ObjectInfo | undefined; canFly: boolean }) {
   if (!obj) return null;
   return (
     <>
@@ -155,7 +160,10 @@ function ObjectPreview({ obj }: { obj: ObjectInfo | undefined }) {
       {obj.summary && <p className="spv-summary">{obj.summary}</p>}
       <p className="spv-note">{obj.sources.join(' · ')}</p>
       <p className="spv-action">
-        <kbd>↵</kbd> Select · camera fly-to arrives with navigation (Phase 4)
+        <kbd>↵</kbd>{' '}
+        {canFly
+          ? 'Fly there and show details'
+          : 'Show details · no position yet (catalogues, Phase 8)'}
       </p>
     </>
   );

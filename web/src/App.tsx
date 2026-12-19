@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CosmicTime } from '@/core/time';
 import { Engine } from '@/engine/Engine';
 import { buildPrecisionLab, PRECISION_LAB_PRESETS } from '@/scenes/precisionLab';
+import { buildMilkyWayScene, MILKY_WAY_PRESETS } from '@/scenes/milkyWay';
+import { buildDepthLab, DEPTH_LAB_PRESETS } from '@/scenes/depthLab';
 import { createAppStore, type AppStore } from '@/state/store';
 import { DevHud } from '@/ui/DevHud';
 import { Shell } from '@/ui/shell/Shell';
@@ -10,12 +12,14 @@ import { BoardAtlas } from '@/design/boards/BoardAtlas';
 import { BoardTelemetry } from '@/design/boards/BoardTelemetry';
 import { Gallery } from '@/design/gallery/Gallery';
 
-/** `main` = product UI; `dev` = Phase 1 diagnostics; `gallery` = Phase 2 component review; boards = archived Phase 2.1 style boards. */
-type View = 'main' | 'dev' | 'gallery' | 'board-a' | 'board-b';
+/** `main` = product UI; `dev` = Phase 1 diagnostics; `depth` = Phase 3 depth/shader sweep; `gallery` = Phase 2 component review; boards = archived Phase 2.1 style boards. */
+type View = 'main' | 'dev' | 'depth' | 'gallery' | 'board-a' | 'board-b';
 
 function readView(): View {
   const v = new URLSearchParams(window.location.search).get('view');
-  return v === 'dev' || v === 'gallery' || v === 'board-a' || v === 'board-b' ? v : 'main';
+  return v === 'dev' || v === 'depth' || v === 'gallery' || v === 'board-a' || v === 'board-b'
+    ? v
+    : 'main';
 }
 
 /** Returns an error message if WebGL 2 is unavailable, otherwise null. */
@@ -70,12 +74,19 @@ function MainApp({ view }: { view: Exclude<View, 'gallery'> }) {
     // The scene is built per engine instance: the engine owns and disposes it
     // (StrictMode mounts effects twice in development).
     let engine: Engine;
+    // URL options for testing: ?preset=<id> (starting view), ?depth=log (force log depth)
+    const params = new URLSearchParams(window.location.search);
+    const preset = params.get('preset');
     try {
-      engine = new Engine(
-        viewport.current,
-        store,
-        buildPrecisionLab(view === 'dev' ? 'probe' : 'overview'),
-      );
+      const scene =
+        view === 'main'
+          ? buildMilkyWayScene(preset ?? 'galaxy')
+          : view === 'depth'
+            ? buildDepthLab(preset ?? 'd0')
+            : buildPrecisionLab(view === 'dev' ? (preset ?? 'probe') : 'overview');
+      engine = new Engine(viewport.current, store, scene, {
+        depth: params.get('depth') === 'log' ? 'log' : 'auto',
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       queueMicrotask(() => setFatal(msg));
@@ -96,6 +107,8 @@ function MainApp({ view }: { view: Exclude<View, 'gallery'> }) {
     overlay = <BoardAtlas data={boardData} />;
   } else if (view === 'board-b' && boardData) {
     overlay = <BoardTelemetry data={boardData} />;
+  } else if (view === 'depth') {
+    overlay = <DevHud store={store} presets={DEPTH_LAB_PRESETS} />;
   } else if (view === 'dev') {
     overlay = <DevHud store={store} presets={PRECISION_LAB_PRESETS} />;
   } else {
@@ -104,7 +117,7 @@ function MainApp({ view }: { view: Exclude<View, 'gallery'> }) {
         <Shell store={store} />
         {devOverlay && (
           <div className="dev-overlay">
-            <DevHud store={store} presets={PRECISION_LAB_PRESETS} />
+            <DevHud store={store} presets={MILKY_WAY_PRESETS} />
           </div>
         )}
       </>

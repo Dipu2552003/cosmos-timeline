@@ -122,3 +122,11 @@
   outline: 2px solid var(--c-focus);
   outline-offset: 2px;
 }
+.kh-select {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-panel-solid);
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-sm);
+  padding: var(--sp-1) var(--sp-2);
+}

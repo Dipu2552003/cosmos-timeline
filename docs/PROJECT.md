@@ -1,6 +1,6 @@
 # Universe Through Time — Project Document
 
-> Status: **Phases 1 (Foundation) and 2 (Visual design) complete and approved. Phase 3 (Core 3D environment) defined in §16, awaiting approval.**
+> Status: **Phases 1 (Foundation), 2 (Visual design), 3 (Core 3D environment) and 4 (Navigation) complete and approved. Next: Voyage 4b.1–4b.2 (§8.2) or Phase 5, to be defined.**
 > This is the living project document. It records architecture, decisions, progress, open tasks and known limitations, and is updated at the end of every phase.
 
 ---
@@ -313,6 +313,80 @@ Every phase ends with: a review, a bug check, a performance check (fps on a refe
 | **10** | Physics | Kepler orbits with date control; exoplanet orbits where elements exist; stellar colour/age; `SimulationSystem` hook; Rust→WASM vs WebGPU gravity prototype (§6.1) | Planet positions within ~1° of JPL Horizons for ±100 yr |
 | **11** | Optimization | Profiling, streaming, workers, WebGPU evaluation, mobile/low-end path | Reference low-end laptop ≥ 30 fps; no long tasks > 100 ms during flight |
 | **12** | Immersive experience | Guided journeys, narration hooks, ambient sound, light-cone mode, discovery missions | User-tested journeys |
+| **4b** | Voyage mode (§8.1, design in §8.2) | Third-person spaceship travel through the same universe: chase camera, ship flight, surroundings map, fast travel with a warp sequence, discovery log | Fly the ship from the Sun to Betelgeuse with map + fast travel in under 30 s of play, no precision or depth artefacts on the ship at any scale; details in §8.2 |
+| **13** | Sandbox prototype (§8.1) | Rust→WASM N-body core + minimal "add a body, watch orbits" screen | Defined later; must prove body count and fps on the reference GPU before the full Sandbox |
+| **14** | Sandbox mode (§8.1) | Build-your-own systems: composition, mass thresholds (brown dwarf / star / black hole), collisions, Roche break-up, time controls | Defined after 13 |
+
+### 8.1 Product modes (idea, 2026-12-16 — agreed to include in the plan)
+
+The landing page offers **three modes** sharing one engine (frames, float64 coordinates, renderer, star physics, quality governor, cosmology):
+
+1. **Timeline** — the current product: watch the universe evolve and learn; scientifically labelled (observed / modelled / procedural).
+2. **Voyage** — move through the *same* universe as a character (ship or probe, first person): scale-aware speed so planet → galaxy feels continuous, approach or click objects to learn about them, optional goals ("visit the first stars", "find a black hole"). Mostly navigation (Phase 4) + interaction (Phase 9) + controls; roughly +30–40 % on top of those phases.
+3. **Sandbox ("build your own")** — a separate simulated world, not the real universe: create planets from chosen elements/composition, stars, and black holes, with real physics where possible:
+   - **Gravity:** N-body with a symplectic/high-order integrator (leapfrog, Hermite) so orbits don't drift; runs in the §6.1 compute tier (Rust→WebAssembly in workers, WebGPU later). Realistic target: a few thousand bodies exact; more only with approximations (Barnes–Hut / GPU).
+   - **Mass thresholds:** ~13 M_Jup deuterium burning (brown dwarf); ~0.08 M☉ hydrogen fusion (star ignites); stellar remnant above ~2–3 M☉ → black hole. Planet radius/type from composition via mass–radius relations.
+   - **Events:** collisions and mergers, tidal break-up inside the Roche limit, adjustable time rate.
+   - **Honesty:** gravity and thresholds are real physics; fluid processes (stellar interiors, collision splashes) are approximated and labelled as such.
+   - **New work:** build UI (elements, mass slider, placement), physics engine, rendering for planet surfaces, accretion disks and black-hole lensing.
+
+**Decisions:** the Sandbox stays a separate world (made-up bodies must not mix into the labelled real universe); a later bridge may let a user place their system in the galaxy as a clearly labelled visitor. The landing page itself is small and can come early, with unfinished modes shown as "coming soon".
+
+**Order:** finish the core (Phase 3, then 4) → Voyage (4b) alongside navigation/interaction → Sandbox as its own track, starting with the physics prototype (13) to prove performance before the full mode (14).
+
+### 8.2 Voyage mode design: spaceship, map and fast travel (idea, 2026-12-19)
+
+**The experience.** You see your own ship from behind, third person, the way films like *Interstellar* and *Dune* frame their craft: big, heavy and quiet against an enormous sky. The ship is our **own original design** in that grounded, industrial spirit, not a copy of any film's ship. You fly it around a star or a nebula. A map shows what is around you. You pick a destination, press and hold **Engage**, and the ship charges, jumps and drops out close to the object, which you can then explore and scan.
+
+**1. Ship and camera**
+- **Chase camera:** behind and slightly above the ship, on a spring so it lags a little in turns and boosts. Mouse orbits the camera around the ship; it eases back behind when you let go. Optional cockpit view (first person) as a later extra.
+- **Ship:** one original model (glTF, roughly 30–60k triangles, PBR materials), engine glow, running lights, small thruster puffs when turning. Lit by the nearest star: a directional light from its direction in its blackbody colour, so the ship is warm near Betelgeuse and blue-white near Sirius, and almost black in deep space (rim light only).
+- **Scale and precision:** the ship is about 100 m and the camera about 300 m from it, while the scene spans 10²⁶ m. This is exactly what the Phase 3–4 foundation handles: the ship is a float64 pose in the frame graph and is re-parented like the camera, and reversed-Z depth keeps a 100 m hull and stars light-years away in one image without artefacts.
+
+**2. Flying (local)**
+- Arcade-Newtonian handling: thrust with W/S, strafe A/D, up and down with Q/E, roll with Z/C, mouse to steer, Shift to boost. The ship has inertia and gentle automatic damping, so it feels heavy but never gets out of control.
+- Speed is scale-aware, as in Phase 4 free fly: it follows the distance to the nearest object, so crossing a solar system and crossing a nebula both take seconds. The HUD shows the speed honestly: below c it is shown as a fraction of c; above it, the HUD says "travel mode" (see Honesty).
+- You cannot enter stars or planets (Phase 4 surface rule); a proximity warning and auto-brake near surfaces.
+
+**3. Surroundings map**
+- **Mini-map** in a HUD corner: a holographic disc with nearby objects (stars, nebulae, clusters, planets when Phase 10 has them) as icons with names and distances, oriented to the ship's heading.
+- **Full map (M):** a 3D holographic map you can rotate and zoom, in levels: *system* (AU), *neighbourhood* (≈50 ly), *galaxy* (kpc, the spiral seen from above with "you are here"), *Local Group* (Mpc). Each level has a reference grid in the galactic plane and height lines from objects to the grid, so 3D positions are readable.
+- Click an object → card with its type, distance, real light-travel time and a **Set course** button. Filters: stars, clusters, nebulae, galaxies, visited, unvisited.
+- Data: works with the 12 Phase 4 sample targets first; becomes rich when Phase 8 catalogues land (thousands of real stars, deep-sky objects, galaxies).
+
+**4. Fast travel (the jump)**
+- **Charge, about 2 s:** hold **Engage** (button or J). The HUD counts down, the engine glow rises, the ship turns onto its heading and the camera pulls slightly back. Releasing early cancels the jump.
+- **Jump:** the field of view widens (55° → about 75°), stars stretch into streaks along the direction of travel (star shader gets a velocity uniform), a light tunnel / radial blur post pass, and a chromatic edge shimmer. Low bass rumble and a whoosh once sound exists (Phase 12).
+- **Transit, 3–8 s:** reuses the Phase 4 flight planner (the zoom/pan path), so the time grows with the log of the distance and the camera stays steady around the ship while the universe moves past. The destination's marker grows in the centre.
+- **Exit:** a flash and bloom pulse, the streaks snap back to points, the field of view returns, and the ship coasts to a stop at a safe viewing distance from the target, then shows its info card ("Arrived: Betelgeuse, red supergiant, 548 ly from the Sun").
+- **Reduced motion:** a short fade instead of streaks and FOV changes (as Phase 4 go-to). There is also a setting to turn the effects down.
+
+**5. Discovery and light goals**
+- **Discovery log:** every visited object goes into a log (codex) with its info panel facts; the map marks visited objects.
+- **Scan:** fly close and hold X (or click the object) for a short scan that unlocks the full card and, for stars, a spectrum strip (blackbody colour, temperature).
+- Optional missions from Phase 12, such as "visit three star types" or "find the nearest black hole". No fuel or grind by default; maybe an optional "realistic" setting later.
+
+**Honesty.** Faster-than-light travel is fiction, and the mode says so: the HUD labels the jump as a travel mode, and each arrival shows the real light-travel time and how long a trip at 0.1 c would take. Positions, colours and data stay as labelled in the rest of the product. A later option could show what relativistic speed really looks like (aberration bunching stars forward, Doppler colour shift) as a teaching moment.
+
+**How it fits the code.** The ship is a fourth controller on the Phase 4 `Navigation` pose (designed for this: input → intents → controller → pose). The chase camera is a second pose derived from the ship's with a spring. The jump is the existing flight planner with effect hooks driven by its progress (0 → 1). New render pieces: ship model with star lighting, star streak shader, tunnel/blur post pass, a map view (a second lightweight scene drawn in an overlay).
+
+**Steps.**
+
+| Step | What | Depends on |
+|---|---|---|
+| 4b.1 | Ship model, chase camera, local flight, star lighting | Phase 4 |
+| 4b.2 | Fast travel: charge → jump → transit → exit with effects and reduced-motion variant | 4b.1, Phase 4 flight planner |
+| 4b.3 | Mini-map and full 3D map with levels, cards and Set course | 4b.1; full richness after Phase 8 |
+| 4b.4 | Discovery log and scan | Phase 9 interaction |
+| 4b.5 | Landing page with Timeline / Voyage / Sandbox ("coming soon") | Any time |
+
+**Draft acceptance criteria (finalised when 4b is defined).** Ship renders without depth or precision artefacts from 10 m to 10²⁶ m from it; 60 fps at the high tier with ship + effects; Sun → Betelgeuse via map and fast travel in under 30 s of play; jump abort works at any point; reduced motion respected; map positions match the scene; the jump is labelled as fiction and shows real light-travel time.
+
+**Where it goes in the order.** Start 4b.1 + 4b.2 right after Phase 4 is approved, using the 12 sample targets: it proves the ship and the jump early, and it is the most "game-like" part to show people. Build 4b.3 (map) in two passes, a simple version now and the full one after Phase 8 brings catalogues. 4b.4 follows Phase 9. Rough effort: 3–4 weeks for 4b.1–4b.3, mostly on feel and effects.
+
+**Open questions for you.** (a) Ship style: sleek or heavy/industrial? (b) Cockpit view as well, or third person only? (c) Fuel or no fuel? (d) Should Voyage start where the Timeline camera is, or at a fixed "home" (the Sun)?
+
+**Risks.** The ship model is the biggest quality risk (needs an artist, a commissioned model or a carefully chosen CC0 base we modify into an original design). Others: motion sickness from FOV changes (setting + reduced motion), and lighting, since the renderer so far has only self-luminous objects.
 
 ---
 
@@ -594,7 +668,7 @@ Times derive from our cosmology where they are model-defined. Observationally un
 
 ## 16. Phase 3 — Core 3D environment: objective and acceptance criteria
 
-> Status: **proposed, awaiting approval.**
+> Status: **complete — approved by you on 2026-12-16** (results in §16.4).
 
 **Objective:** replace the Phase 1 test patterns with a rendering pipeline and a starfield that look like space. This means physically motivated star colours and brightness, HDR with bloom and filmic tone mapping, a settled depth-buffer strategy for 10⁻³ m … 10²⁷ m, shaders that are safe at cosmic distances, and an automatic quality governor so it stays smooth on weaker hardware. This is the visual foundation every later phase draws on.
 
@@ -636,9 +710,100 @@ Times derive from our cosmology where they are model-defined. Observationally un
 
 **Rough effort:** 1–2 weeks. The main risks are visual taste (3.G) and performance on the 2016 GPU with bloom at full resolution (3.D). The governor exists to handle the second.
 
+### 16.4 Results (2026-12-16)
+
+All measured on the reference GTX 1060 (ANGLE / Direct3D 11) at 1440 × 900. The gallery (`?view=gallery#phase3`) carries the same checklist with links to every live view.
+
+| # | Result |
+|---|---|
+| 3.A | Met. HDR half-float target (MSAA ×4 at high), excess-only capped bloom, AgX, sRGB + interleaved-gradient dither; toggles in the dev panel. Bug fixed on the way: the whole frame was sRGB-encoded twice (RenderPass clears with a clear value computed for the screen); the background now lives on the scene and measures (2, 3, 8) as designed. |
+| 3.B | Met. **Depth lab** (`?view=depth`): three nested sphere pairs (green outside red) with radius gaps ε = 10⁻³ / 10⁻⁴ / 10⁻⁵ (relative depth gaps ≈ ε/7), self-similar from r = 1 mm to 10²⁷ m. Red pixels leaking through, per gap: **reversed-Z 0 / 0 / 14–32** at every scale (≈ 0.07 % of the sphere, at grazing rims only, scale-independent); **log depth 0 / 4 / 56–93**, and **0 / 132 / 4716 (15 %) at 1 mm** near the near plane. **Decision: reversed-Z with a 32-bit float depth texture**; log depth stays as the automatic fallback where `EXT_clip_control` is missing (`?depth=log` forces it). Fill-rate comparison was not possible: both modes are vsync-locked at 75 Hz on this GPU; reversed-Z also avoids per-fragment depth writes, keeping early-Z. |
+| 3.C | Met. `stars.test.ts`: illuminant A and D65 chromaticities within 0.004, colour ordering, LUT within 1 %, magnitude identities (Sun from 1 AU ≈ −26.74). |
+| 3.D | Met. 300 000 stars: 75 fps vsync-locked at **both** high and low tiers (p50 13.3 ms, p95 13.4 ms). A genuinely slower machine has not been measured (carried into Phase 11). |
+| 3.E | Met. 9 unit tests (step down, cooldown, clamps, hysteresis, vsync-locked displays step up, no step-up when GPU-bound, exponential back-off, warm-up, spikes). Live: auto holds high after load. Manual override (Auto/High/Medium/Low) in the help overlay, remembered per viewer; verified it applies instantly (canvas 1440 → 1080 px at low) and survives a reload. |
+| 3.F | Met. Depth-lab star with distance-tracking exposure: identical peak brightness from 1 mm to 10²⁷ m, no NaN or vanishing. Bug fixed: a distance clamp of 10⁻¹² pc (~31 km) made stars closer than that far too faint; now 10⁻²⁴ pc. |
+| 3.G | **Met — approved by you on 2026-12-16.** Sun glare tuned by measured profile (glare at 2 R: 174 → 104; at 6 R: 51 → 3). |
+| 3.H | Met. `npm run check` green, 131 tests; no console errors in main, dev, depth and gallery views. |
+
+**Carried forward:** low-tier fps on a slower machine (Phase 11); the cosmic-web test pattern still blooms slightly at the "Cosmic web" preset (replaced in Phase 6).
+
 ---
 
-## 17. Progress log
+## 17. Phase 4 — Navigation: objective and acceptance criteria
+
+> Status: **complete — approved by you on 2026-12-19 (results in §17.4).**
+
+**Objective:** replace the Phase 1 orbit camera with real navigation that feels the same at every scale: orbit any object, fly freely with speed that adapts to where you are, and **go to** any target with a smooth cinematic flight that crosses frames (star system → galaxy → Local Group) without pops, jitter or clipping. This turns on the features Phase 2 left waiting (search Enter and the info panel's "Fly to"), and it is the base that Voyage mode (§8.1, phase 4b) builds on.
+
+**Reference machine:** as in Phase 3 (GTX 1060, 1440 × 900).
+
+### 17.1 Steps
+
+| Step | What |
+|---|---|
+| 4.0 | **Navigation core:** a camera *pose* (frame, float64 position, orientation) owned by the engine, plus pluggable *controllers* (orbit, free fly, transition) that read input intents and update the pose. Input is a separate layer (pointer, wheel, trackpad pinch, touch, keyboard → intents), so Voyage can add a ship controller later without touching input or rendering. Replaces `OrbitRig`. Pure, time-driven logic so it can be unit-tested |
+| 4.1 | **Navigation targets:** a structured record per target (frame, float64 position in its parent, physical radius, influence radius), separate from the display facts in `content/objects.ts`. Targets for this phase: the Sun, a few nearby stars (α Centauri, Sirius, Betelgeuse), the galactic centre (Sgr A*), the LMC, M31 and M33, inside a new **Local Group** frame. Positions from rounded RA/Dec/distance, labelled **Sample** until Phase 8 brings catalogues. Each target gets a simple marker (point + name, fading by distance) so you can see where you are going |
+| 4.2 | **Orbit mode, upgraded:** orbit the focused object; logarithmic zoom with inertia; minimum distance from the object's radius so the camera can never enter a star or planet; trackpad pinch and touch (one finger orbit, two fingers pinch/rotate); keyboard zoom and orbit |
+| 4.3 | **Free fly:** WASD/QE (or arrows) to move, mouse drag to look (optional pointer lock), Shift for boost. **Scale-aware speed:** `speed ≈ k · distance to the nearest surface`, so approaching the Sun and approaching a galaxy take similar time. Smooth acceleration; never passes through a surface |
+| 4.4 | **Automatic re-parenting:** the camera moves into the deepest frame whose influence radius contains it (and back out), so its coordinates always stay small and metric. Position and orientation must be continuous across the switch (float64, exact composition) |
+| 4.5 | **Go-to flights:** path planned in log-distance space: zoom out to a scale that sees both ends, move across, zoom in (the "smooth zooming and panning" path of van Wijk & Nuij, 2003). Duration grows with the log of the distance ratio, within about 1.5–6 s; re-parents during flight; arrives framed by the target's radius. Any user input interrupts it instantly. With reduced motion on, a short fade replaces the flight. A "back" history returns to previous views |
+| 4.6 | **UI wiring:** search Enter and the info panel's "Fly to" start a flight; telemetry shows the current frame, range and speed; new shortcuts (fly mode, back, reset view) appear in the help overlay automatically; the dev panel shows controller state and re-parent events |
+| 4.7 | **Review:** measured flight tests, gallery update, your sign-off on how it feels |
+
+### 17.2 Acceptance criteria
+
+| # | Criterion | How it is verified |
+|---|---|---|
+| 4.A | Go-to chain **Sun → Milky Way overview → M31 (Local Group)** completes in **under 10 s** in total, with no pops, jitter or clipping | Scripted flight in the browser; per-frame log of camera pose and target screen position |
+| 4.B | **No jitter:** a target held still on screen moves less than 0.5 px between frames at any scale from 1 m to 10²⁶ m | Scripted check at several scales |
+| 4.C | **Re-parenting is seamless:** camera world position is continuous to better than 10⁻⁹ relative across a frame switch, and the rendered image does not jump | Unit tests + pixel comparison before/after a switch |
+| 4.D | **Scale-aware speed:** in free fly, the time to go from 10× to 2× an object's radius is the same within a factor of 2 for objects from planet size (10⁷ m) to galaxy size (10²¹ m) | Unit tests on the speed model + live check |
+| 4.E | **Never inside a surface:** orbit, fly and go-to keep the camera outside every target's radius; the near plane never cuts visible geometry | Unit tests + scripted approach to the Sun |
+| 4.F | **Go-to behaviour:** duration within 1.5–6 s and growing with the log of the distance ratio; interruptible within one frame by any input; reduced motion respected; back history works | Unit tests on the path planner + browser check |
+| 4.G | **Input coverage:** mouse, trackpad (pinch), touch and keyboard all work, are listed in the help overlay, and don't conflict with timeline or search keys | Browser check (touch emulated) |
+| 4.H | **UI integration:** search Enter and "Fly to" work for every target in 4.1; telemetry shows frame, range and speed | Browser check |
+| 4.I | **Performance:** navigation adds under 0.3 ms CPU per frame; frame rate holds during flights at the high tier | Measured |
+| 4.J | `npm run check` passes; no console errors | CI command + browser |
+| 4.K | It feels right: smooth, predictable, never lost | Your sign-off |
+
+### 17.3 Out of scope for Phase 4
+
+- Real catalogues and their positions (Phase 8); targets here are a small labelled sample.
+- Representation changes by scale, such as galaxy point → impostor → particles (Phase 7); markers stand in until then.
+- Moving orbits (Phase 10); targets are fixed in their frames for now.
+- Voyage's ship, cockpit and goals (phase 4b), gamepad and VR.
+- Authored guided journeys (Phase 12) and shareable view links (Phase 9).
+
+**Decisions taken by default** (say if you want otherwise): free fly uses mouse drag to look, with pointer lock optional; orbit stays the default mode; a go-to switches to orbit around the target on arrival.
+
+**Rough effort:** 1.5–2.5 weeks. The main risks are the feel of go-to flights across 15+ orders of magnitude (4.A, 4.K) and touch gestures on real devices (only emulated here).
+
+### 17.4 Results (2026-12-16)
+
+| # | Result | Status |
+|---|---|---|
+| 4.A | Browser, scripted: Sun → Milky Way 3.48 s, → M31 1.63 s (5.1 s total). Unit test: no frame moves more than 25 % of the view scale | pass |
+| 4.B | Markers moved 0 px over 60 idle frames at 40 AU, 600 pc, galaxy, Local Group and cosmic scale (idle orbit is bit-identical) | pass |
+| 4.C | Position and view direction continuous to < 10⁻⁹ / 10⁻¹² across frame switches (`pose.test.ts`); the Sun → galaxy flight switches frames 4 times | pass |
+| 4.D | Same approach time (10r → 2r) for a 10⁷ m planet and the Sun, within ×2; speed = k · distance to the nearest surface | pass |
+| 4.E | Orbit zoom, full-boost fly-in and go-to stay outside 1.02 R; near plane = 10⁻⁴ × reference distance | pass |
+| 4.F | Duration 1.5–6 s, grows with path length; input interrupts in the same frame without a jump; reduced motion jumps with a 0.4 s fade; back history (20 views) | pass |
+| 4.G | Mouse drag, wheel, WASD/QE/Shift and F/B/H verified; help overlay has a Navigate group; trackpad pinch and touch implemented but **not tried on a real device** | partial |
+| 4.H | 12 targets via search Enter, the info panel's "Fly to" and clickable markers; telemetry shows range (with target), speed and mode | pass |
+| 4.I | Navigation 0.04 ms CPU per frame (browser) | pass |
+| 4.J | `npm run check` passes, 154 tests; no console errors | pass |
+| 4.K | Your sign-off | pass — approved 2026-12-19 |
+
+**How it works (for later phases).** `src/nav/`: `Navigation` owns the pose and three controllers (orbit, fly, flight); `pose.ts` re-parents into the deepest frame whose influence sphere contains the camera; `zoomPan.ts` is the van Wijk–Nuij path in a numerically stable form. A flight is computed in its start frame for the first half and in its end frame for the second, so both ends stay precise. Mid-flight the view tilts down (up to 0.5 rad), so the camera arcs over the line instead of backing through the start object. `input.ts` turns DOM events into intents; Voyage (4b) can add a ship controller on the same pose.
+
+**Design changes made during the phase.**
+- The default scene gained a Local Group frame and 12 sample targets (`scenes/sampleTargets.ts`, rounded SIMBAD/NED positions, labelled Sample) with procedural stand-ins: M31, M33 and LMC galaxies, Pleiades and Orion clusters, and modeled stars for Proxima, Sirius and Betelgeuse. Virgo and Laniakea are markers only.
+- Exposure: everything inside a galaxy now shares that galaxy's distance-based exposure (stand-ins with their own exposure glared from far away).
+- Known nits: overlapping marker labels (e.g. Milky Way / LMC from the Local Group view); Earth and Jupiter have no position until orbits (Phase 10).
+
+---
+
+## 18. Progress log
 
 | Date | Phase | Notes |
 |---|---|---|
@@ -657,3 +822,12 @@ Times derive from our cosmology where they are model-defined. Observationally un
 | 2026-12-06 | 2 | 2.8: **design gallery** at `?view=gallery` (no 3D engine): acceptance checklist, foundations (colour tokens with computed contrast ratios, type scale), and every component in its states using the real components with isolated stores — top bar (paused/playing), telemetry (today, recombination, first stars, 10⁻³⁶ s), timeline (full, playing reversed, zoomed at cosmic noon, zoomed near today), search (suggestions, grouped results, alias match, no results), info panel (ready, partial data, uncertain + time note, loading, error), shortcuts overlay, cinema hint, and a live 375 px phone frame. **Found and fixed via the gallery:** the hero time overflowed at 10⁻³⁶ s (long values now shrink); timeline label hiding used viewport media queries, now **container queries** on the timeline's own width; zoomed tick spacing now follows the ruler's measured pixel width. Components gained embedding props (`initialView`, `initialQuery`, `embedded`). 110 tests. Awaiting the design sign-off (criterion 2.I). |
 | 2026-12-06 | 2 | **Phase 2 approved** by you. Results and review in §15.5 (screen-reader pass carried forward). |
 | 2026-12-06 | 3 | Phase 3 (Core 3D environment) defined in §16, awaiting approval. |
+| 2026-12-15 | 3 | 3.0–3.5 implemented. **HDR pipeline** (`render/Pipeline.ts`): half-float target with 32-bit float depth, MSAA ×4 at high tier, UnrealBloom (threshold 1.0), AgX tone mapping, sRGB output with dither; bloom and tone mapping toggles in the dev panel. **Depth:** renderer requests reversed-Z with log depth as fallback; the GTX 1060 (ANGLE/D3D11) gets **reversed-Z**; `?depth=log` forces the fallback, which renders the same scene with unchanged floating-origin precision (0.10 µm at the probe). **Stars** (`physics/stars.ts`, `render/StarMaterial.ts`): blackbody colours (CIE fit, tested against illuminant A and D65 chromaticities), apparent magnitude per vertex from absolute magnitude and distance, flux-scaled PSF sprites, float32-safe length maths. **Default scene** `scenes/milkyWay.ts`: 300 000-star procedural spiral galaxy (bulge + 4 arms, young stars in arms), limb-darkened Sun at 8.2 kpc with a point → disc hand-over, the cosmic-web test pattern faded out inside 0.5 Mpc of the galaxy; presets Sun, Solar neighbourhood, Local stars, Galaxy, Cosmic web (`?preset=`). **Quality governor** (`engine/quality.ts`): high/medium/low tiers (pixel ratio, MSAA, bloom, particle fraction), auto mode by default. **Measured on GTX 1060, 1440×900:** high and low both hold the display's 75 Hz vsync with 300k stars (p50 13.3 ms, p95 13.4 ms) — 3.D met with headroom. **Bugs found and fixed:** (1) the whole frame was sRGB-encoded twice — RenderPass clears the HDR target with autoClear off using a clear value computed for the screen; the background now lives on the scene so it is linearised per target (background measured (2, 3, 8) as designed); (2) the governor could never step back up on a vsync-locked display (frame intervals can't beat the refresh period) and treated load-time shader compiles as slowness — it now counts "at the best interval seen" as headroom, ignores 3 s of warm-up and the seconds after a tab returns, and backs off exponentially instead of flapping. 131 tests. **Not yet done:** formal depth sweep 1 mm → 10²⁷ m, low-tier fps on a slower machine, gallery update, visual sign-off. |
+| 2026-12-16 | 3 | **Sun glow tuned** (requested). Measured the glare profile around the Sun preset (brightness 0–255 at multiples of the disc radius R) instead of judging by eye. Before: 174 at 2 R, 132 at 3 R, 51 at 6 R — a frame-wide fog. Causes: (1) the stock bloom high-pass passes a pixel's *whole* value once over the threshold, so a large disc poured its full radiance into every blur level; (2) the bloom "radius" blends each mip weight towards 1.2 − w, lifting the widest level from 0.05 to ~0.43. Fixes in `render/Pipeline.ts`: bloom takes only the energy above the threshold, capped at 2 per pixel (`BLOOM_EXCESS_CAP`); radius 0 with explicit mip weights 1 / 0.7 / 0.4 / 0.2 / 0.08 (`BLOOM_MIP_WEIGHTS`). After: 104 at 2 R, 54 at 3 R, 23 at 4 R, 3 at 6 R — a contained corona on a dark sky. Star halos and the galaxy are unchanged in character; the cosmic-web haze is gone. Sun surface: quadratic solar limb-darkening law (a 0.47, b 0.23) per channel (blue darkens more → warmer limb), intensity 3.2. The disc still reads nearly white to the rim because AgX maps everything above ~1.5 to white — consistent with ordinary photographs of the Sun. Dev-server note: Vite's watcher on this Windows drive sometimes misses a second quick write to the same file; touch the file if a change doesn't appear. |
+| 2026-12-16 | — | **Product modes added to the plan (§8.1):** landing page with Timeline (current), Voyage (character travel through the same universe, phase 4b) and Sandbox (build-your-own systems with N-body gravity and real mass thresholds; prototype phase 13, full mode phase 14). Sandbox stays a separate world. Core phases continue first. |
+| 2026-12-16 | 3 | 3.1/3.2/3.5/3.7 completed: **depth lab** (`?view=depth`) sweep 1 mm → 10²⁷ m — reversed-Z 0 leaks at 10⁻⁴ relative gaps at every scale, log depth leaks and fails near the near plane → reversed-Z chosen (§16.4); star shader verified across the same range after fixing a 31 km distance clamp; quality override in the help overlay (persisted); gallery Phase 3 section with checklist and live-view links; dev-only `__uttRenderFrame` hook so sweeps run without animation frames. 131 tests. Awaiting visual sign-off (3.G). |
+| 2026-12-16 | 3 | **Phase 3 approved** by you. Results in §16.4; carried forward: low-tier fps on a slower machine (Phase 11), cosmic-web test-pattern bloom (replaced in Phase 6). |
+| 2026-12-16 | 4 | Phase 4 (Navigation) defined in §17, awaiting approval. Progress log renumbered to §18. |
+| 2026-12-16 | 4 | Phase 4 approved and **implemented**: navigation core (`src/nav/`), orbit with inertia, scale-aware free fly, automatic re-parenting, van Wijk–Nuij go-to flights with back history, 12 sample targets with markers, search / "Fly to" / telemetry wiring. Results in §17.4; 154 tests. Awaiting your sign-off on feel (4.K). |
+| 2026-12-19 | 4b | **Voyage design** added (§8.2): third-person ship with chase camera, local flight, surroundings map (mini + full 3D, by level), fast travel with charge/jump/transit/exit effects reusing the Phase 4 flight planner, discovery log; honesty rules for FTL; steps 4b.1–4b.5, draft criteria and placement right after Phase 4. Roadmap row 4b updated. |
+| 2026-12-19 | 4 | **Phase 4 approved** by you. Carried forward: touch/pinch on a real device (4.G), overlapping marker labels. |

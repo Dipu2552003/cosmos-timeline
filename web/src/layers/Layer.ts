@@ -7,6 +7,7 @@
 
 import type { Object3D } from 'three';
 import type { Frame, FrameContext } from '@/frames/FrameGraph';
+import type { QualitySettings } from '@/engine/quality';
 
 /** Where the content comes from — shown to users as a badge. */
 export type Provenance = 'observed' | 'simulated' | 'modeled' | 'procedural' | 'artistic';
@@ -27,6 +28,8 @@ export interface LayerContext extends FrameContext {
   cameraFrame: Frame;
   /** Camera distance to the origin of the given frame, metres. */
   distanceToFrame(frame: Frame): number;
+  /** Current device pixel ratio used for rendering (for pixel-sized sprites). */
+  pixelRatio: number;
   /** Metres per local unit of the given frame. */
   metersPerUnit(frame: Frame): number;
 }
@@ -63,6 +66,8 @@ export interface Layer {
   load?(signal: AbortSignal): Promise<void>;
   /** Per-frame update; only called once loaded and while visible. */
   update?(ctx: LayerContext, visibility: number): void;
+  /** Adapt to a quality tier (e.g. draw fewer particles). */
+  setQuality?(q: QualitySettings): void;
   dispose?(): void;
 }
 

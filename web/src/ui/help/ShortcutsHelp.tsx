@@ -1,23 +1,29 @@
 /**
  * Keyboard shortcuts overlay (Phase 2.7), generated from `SHORTCUTS`, plus the
- * auto-hide preference.
+ * auto-hide and rendering-quality preferences.
  */
 
 import { useEffect, useId, useRef } from 'react';
 import { SHORTCUTS, type Shortcut } from '../shortcuts';
+import type { QualityMode } from '@/engine/quality';
 import './help.css';
 
-const GROUPS: ReadonlyArray<Shortcut['group']> = ['Time', 'Explore', 'View'];
+const GROUPS: ReadonlyArray<Shortcut['group']> = ['Time', 'Navigate', 'Explore', 'View'];
 
 export function ShortcutsHelp({
   onClose,
   autoHide,
   onAutoHide,
+  quality,
+  onQuality,
   embedded = false,
 }: {
   onClose: () => void;
   autoHide: boolean;
   onAutoHide: (v: boolean) => void;
+  /** Rendering quality override (Phase 3.5); omitted where there is no engine. */
+  quality?: QualityMode;
+  onQuality?: (q: QualityMode) => void;
   /** Rendered inside a page (gallery): no focus grabbing. */
   embedded?: boolean;
 }) {
@@ -83,6 +89,21 @@ export function ShortcutsHelp({
             />
             Hide the interface after 5 s without activity
           </label>
+          {quality && onQuality && (
+            <label>
+              Rendering quality
+              <select
+                className="kh-select"
+                value={quality}
+                onChange={(e) => onQuality(e.target.value as QualityMode)}
+              >
+                <option value="auto">Auto (adapts to your device)</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
+          )}
           <span>Mouse wheel over the timeline zooms it · drag the 3D view to orbit</span>
         </footer>
       </div>

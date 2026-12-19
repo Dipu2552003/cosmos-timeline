@@ -45,7 +45,7 @@ const WEB_HALF_SIZE_MPC = 2600;
 const GALAXY_COMOVING_MPC = new Vec3d(2000, 1500, -1800);
 const GALAXY_RADIUS = 15 * KILOPARSEC;
 
-function cosmicWebLayer(frame: ReturnType<FrameGraph['add']>): Layer {
+export function cosmicWebLayer(frame: ReturnType<FrameGraph['add']>): Layer {
   const r = rng(7);
   const nodes: Vec3d[] = [];
   for (let i = 0; i < 260; i++) {

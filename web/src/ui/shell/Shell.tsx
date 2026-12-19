@@ -9,11 +9,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import { formatDistance, fmt } from '@/core/units';
+import { formatDistance, formatSpeed, fmt } from '@/core/units';
 import { buildEpochs } from '@/content/epochs';
 import { currentEpoch } from '@/content/currentEpoch';
 import { PROVENANCE_LABEL } from '@/layers/Layer';
 import type { AppStore } from '@/state/store';
+import type { QualityMode } from '@/engine/quality';
 import { cosmicTimeParts, sci } from '../format';
 import './shell.css';
 import { Timeline } from '../timeline/Timeline';
@@ -25,7 +26,9 @@ import { useDisplayTime } from '../useDisplayTime';
 import { useIdle } from '../useIdle';
 
 const IDLE_MS = 5000;
+const NAV_MODE_LABEL = { orbit: 'orbit', fly: 'free fly', flight: 'in flight' } as const;
 const AUTO_HIDE_KEY = 'utt.autoHide';
+const QUALITY_KEY = 'utt.quality';
 
 function targetKind(t: EventTarget | null): KeyLike['targetKind'] {
   if (
@@ -55,12 +58,36 @@ function writeAutoHide(on: boolean): void {
   }
 }
 
+/** Per-viewer quality override (Phase 3.5); null = not set, use auto. */
+function readQuality(): QualityMode | null {
+  try {
+    const v = localStorage.getItem(QUALITY_KEY);
+    return v === 'auto' || v === 'high' || v === 'medium' || v === 'low' ? v : null;
+  } catch {
+    return null;
+  }
+}
+function writeQuality(q: QualityMode): void {
+  try {
+    localStorage.setItem(QUALITY_KEY, q);
+  } catch {
+    // non-essential preference
+  }
+}
+
 export function Shell({ store }: { store: AppStore }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [cinema, setCinema] = useState(false);
   const [autoHide, setAutoHide] = useState(readAutoHide);
+  const qualityMode = useStore(store, (s) => s.qualityMode);
   const chromeRef = useRef<HTMLDivElement>(null);
+
+  // restore the viewer's quality override once (the engine follows the store)
+  useEffect(() => {
+    const saved = readQuality();
+    if (saved) store.getState().setQualityMode(saved);
+  }, [store]);
 
   // Idle auto-hide: never while a dialog is open or the pointer rests on the UI.
   const idle = useIdle(IDLE_MS, autoHide && !cinema, () => {
@@ -70,10 +97,12 @@ export function Shell({ store }: { store: AppStore }) {
     );
   });
 
-  // hide the mouse cursor together with the interface
+  // hide the mouse cursor (and the 3D markers) together with the interface
   useEffect(() => {
-    document.documentElement.classList.toggle('hide-cursor', idle || cinema);
-    return () => document.documentElement.classList.remove('hide-cursor');
+    const root = document.documentElement;
+    root.classList.toggle('hide-cursor', idle || cinema);
+    root.classList.toggle('is-cinema-root', cinema);
+    return () => root.classList.remove('hide-cursor', 'is-cinema-root');
   }, [idle, cinema]);
 
   // global shortcuts (definitions in ../shortcuts.ts)
@@ -122,6 +151,15 @@ export function Shell({ store }: { store: AppStore }) {
           if (cinema) setCinema(false);
           else if (s.selectedId !== null) s.select(null);
           break;
+        case 'back':
+          s.sendNav({ type: 'back' });
+          break;
+        case 'home':
+          s.sendNav({ type: 'home' });
+          break;
+        case 'flyMode':
+          s.sendNav({ type: 'toggleFly' });
+          break;
       }
     };
     window.addEventListener('keydown', onKey);
@@ -156,6 +194,11 @@ export function Shell({ store }: { store: AppStore }) {
           onAutoHide={(v) => {
             setAutoHide(v);
             writeAutoHide(v);
+          }}
+          quality={qualityMode}
+          onQuality={(q) => {
+            store.getState().setQualityMode(q);
+            writeQuality(q);
           }}
         />
       )}
@@ -233,6 +276,9 @@ export function TopBar({
 export function TelemetryColumn({ store }: { store: AppStore }) {
   const time = useDisplayTime(store);
   const range = useStore(store, (s) => s.stats.cameraDistance);
+  const rangeTo = useStore(store, (s) => s.stats.nearestLabel);
+  const speed = useStore(store, (s) => s.stats.cameraSpeed);
+  const navMode = useStore(store, (s) => s.stats.navMode);
   const { cosmology, timeMax } = store.getState();
   const epochs = useMemo(() => buildEpochs(cosmology, timeMax.sinceBigBangS), [cosmology, timeMax]);
 
@@ -273,8 +319,12 @@ export function TelemetryColumn({ store }: { store: AppStore }) {
           </dd>
         </div>
         <div className="is-wide">
-          <dt>Range</dt>
+          <dt>Range{rangeTo && <> · {rangeTo}</>}</dt>
           <dd>{range > 0 ? formatDistance(range) : '—'}</dd>
+        </div>
+        <div className="is-wide">
+          <dt>Speed · {NAV_MODE_LABEL[navMode]}</dt>
+          <dd>{speed > 1e-9 ? formatSpeed(speed) : '—'}</dd>
         </div>
       </dl>
       {phase && (

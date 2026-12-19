@@ -18,6 +18,7 @@ import {
 import { PROVENANCE_LABEL } from '@/layers/Layer';
 import type { AppStore } from '@/state/store';
 import type { ViewPreset } from '@/engine/Engine';
+import type { QualityMode } from '@/engine/quality';
 
 /** Playback rates in simulated seconds per real second. */
 const RATES: ReadonlyArray<readonly [number, string]> = [
@@ -51,6 +52,8 @@ export function DevHud({ store, presets }: { store: AppStore; presets: readonly 
   const playing = useStore(store, (s) => s.playing);
   const rate = useStore(store, (s) => s.rate);
   const stats = useStore(store, (s) => s.stats);
+  const qualityMode = useStore(store, (s) => s.qualityMode);
+  const toggles = useStore(store, (s) => s.renderToggles);
   const act = store.getState();
   const { cosmology: cosmo, timeMin, timeMax } = act;
   const age = cosmo.ageSeconds;
@@ -134,6 +137,12 @@ export function DevHud({ store, presets }: { store: AppStore; presets: readonly 
         <h2>Camera</h2>
         <Row k="frame" v={stats.cameraFrame} />
         <Row k="distance" v={formatDistance(stats.cameraDistance)} />
+        <Row k="mode" v={stats.navMode} />
+        <Row k="focus" v={stats.focusId ?? '—'} />
+        <Row
+          k="last switch"
+          v={stats.lastReparent ? `${stats.lastReparent} (#${stats.reparentCount})` : '—'}
+        />
         <div className="buttons">
           {presets.map((p) => (
             <button key={p.id} onClick={() => act.requestPreset(p.id)}>
@@ -154,6 +163,30 @@ export function DevHud({ store, presets }: { store: AppStore; presets: readonly 
           k="naive float32"
           v={`${errorText(stats.naiveGlobalError)} (${relText(stats.naiveGlobalError, stats.probeDistance)})`}
         />
+      </section>
+
+      <section>
+        <h2>Render</h2>
+        <Row k="depth" v={stats.depthMode ?? '—'} />
+        <Row k="quality tier" v={stats.qualityTier} />
+        <div className="buttons">
+          <select
+            aria-label="Quality mode"
+            value={qualityMode}
+            onChange={(e) => act.setQualityMode(e.target.value as QualityMode)}
+          >
+            <option value="auto">Quality: auto</option>
+            <option value="high">Quality: high</option>
+            <option value="medium">Quality: medium</option>
+            <option value="low">Quality: low</option>
+          </select>
+          <button onClick={() => act.setRenderToggles({ bloom: !toggles.bloom })}>
+            Bloom {toggles.bloom ? 'on' : 'off'}
+          </button>
+          <button onClick={() => act.setRenderToggles({ toneMapping: !toggles.toneMapping })}>
+            Tone map {toggles.toneMapping ? 'AgX' : 'off'}
+          </button>
+        </div>
       </section>
 
       <section>
@@ -179,7 +212,7 @@ export function DevHud({ store, presets }: { store: AppStore; presets: readonly 
 
       <footer>
         {stats.fps.toFixed(0)} fps · {stats.frameMs.toFixed(1)} ms CPU · drag to orbit · wheel to
-        zoom · {cosmo.params.name}
+        zoom · WASD to fly · {cosmo.params.name}
       </footer>
     </aside>
   );

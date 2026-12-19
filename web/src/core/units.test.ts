@@ -12,6 +12,7 @@ import {
   formatDistance,
   yearsToSeconds,
   fmt,
+  formatSpeed,
 } from './units';
 
 describe('units', () => {
@@ -47,5 +48,14 @@ describe('fmt', () => {
     expect(fmt(12.345)).toBe('12.3');
     expect(fmt(0.001234)).toBe('1.23e-3');
     expect(fmt(NaN)).toBe('NaN');
+  });
+});
+
+describe('formatSpeed', () => {
+  it('uses m/s, km/s, multiples of c, then distance per second', () => {
+    expect(formatSpeed(12)).toBe('12.0 m/s');
+    expect(formatSpeed(3e5)).toBe('300 km/s');
+    expect(formatSpeed(SPEED_OF_LIGHT * 2)).toBe('2.00 c');
+    expect(formatSpeed(PARSEC * 5000)).toBe('5.00 kpc/s');
   });
 });

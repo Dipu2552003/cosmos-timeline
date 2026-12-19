@@ -10,6 +10,9 @@ import { createStore } from 'zustand/vanilla';
 import { referenceCosmology, type Cosmology } from '@/core/cosmology';
 import { CosmicTime } from '@/core/time';
 import type { LayerStatus } from '@/layers/LayerRegistry';
+import type { QualityMode, QualityTier } from '@/engine/quality';
+import type { DepthMode, PipelineToggles } from '@/render/Pipeline';
+import type { NavCommand, NavMode } from '@/nav/types';
 
 /** Earliest represented instant: 1e-36 s after the Big Bang (by convention; see SCIENCE_NOTES). */
 export const EARLIEST_SECONDS = 1e-36;
@@ -26,6 +29,23 @@ export interface EngineStats {
   layers: LayerStatus[];
   /** Last error caught in the frame loop (rendering continues). */
   loopError: string | null;
+  /** Depth strategy the GPU got (reversed-Z, logarithmic or standard). */
+  depthMode: DepthMode | null;
+  /** Active quality tier (auto-selected or forced). */
+  qualityTier: QualityTier;
+  /** Navigation (Phase 4). */
+  navMode: NavMode;
+  /** Camera speed, m/s. */
+  cameraSpeed: number;
+  /** Nearest target and distance to its surface (metres), or null. */
+  nearestLabel: string | null;
+  nearestDistance: number;
+  /** Id of the orbited / flown-to target, or null. */
+  focusId: string | null;
+  /** Last camera frame switch, e.g. "sun → galaxy" (diagnostics). */
+  lastReparent: string | null;
+  reparentCount: number;
+  canGoBack: boolean;
 }
 
 export interface StoreOptions {
@@ -47,6 +67,10 @@ export interface AppState {
   presetRequest: { id: string; seq: number } | null;
   /** Id of the selected object (search, picking), or null. */
   selectedId: string | null;
+  /** Navigation request; `seq` increases on every request so repeats are seen. */
+  navCommand: (NavCommand & { seq: number }) | null;
+  /** Ids of objects the camera can fly to (set by the engine from the scene). */
+  navTargets: readonly string[];
 
   setTime(t: CosmicTime): void;
   /** Set time from years since the Big Bang (ignored if not finite). */
@@ -59,7 +83,15 @@ export interface AppState {
   tick(dt: number): void;
   requestPreset(id: string): void;
   select(id: string | null): void;
+  sendNav(cmd: NavCommand): void;
+  setNavTargets(ids: readonly string[]): void;
   setStats(s: EngineStats): void;
+  /** Quality: automatic (governor) or a forced tier. */
+  qualityMode: QualityMode;
+  setQualityMode(m: QualityMode): void;
+  /** Pipeline stage toggles for comparison in the dev panel. */
+  renderToggles: PipelineToggles;
+  setRenderToggles(t: Partial<PipelineToggles>): void;
 }
 
 export const createAppStore = (opts: StoreOptions = {}) => {
@@ -87,9 +119,21 @@ export const createAppStore = (opts: StoreOptions = {}) => {
       probeDistance: 0,
       layers: [],
       loopError: null,
+      depthMode: null,
+      qualityTier: 'high',
+      navMode: 'orbit',
+      cameraSpeed: 0,
+      nearestLabel: null,
+      nearestDistance: 0,
+      focusId: null,
+      lastReparent: null,
+      reparentCount: 0,
+      canGoBack: false,
     },
     presetRequest: null,
     selectedId: null,
+    navCommand: null,
+    navTargets: [],
 
     setTime: (t) => set({ time: clamp(t) }),
     setTimeYears: (years) => {
@@ -121,7 +165,13 @@ export const createAppStore = (opts: StoreOptions = {}) => {
     },
     requestPreset: (id) => set({ presetRequest: { id, seq: ++seq } }),
     select: (id) => set({ selectedId: id }),
+    sendNav: (cmd) => set({ navCommand: { ...cmd, seq: ++seq } }),
+    setNavTargets: (ids) => set({ navTargets: ids }),
     setStats: (s) => set({ stats: s }),
+    qualityMode: 'auto',
+    setQualityMode: (m) => set({ qualityMode: m }),
+    renderToggles: { bloom: true, toneMapping: true },
+    setRenderToggles: (t) => set({ renderToggles: { ...get().renderToggles, ...t } }),
   }));
 };
 

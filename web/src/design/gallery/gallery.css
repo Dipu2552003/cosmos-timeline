@@ -225,3 +225,28 @@
   font-family: var(--font-mono);
   color: var(--c-text);
 }
+.gal-subhead {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--c-text3);
+}
+.gal-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--sp-2);
+  padding: 0;
+  list-style: none;
+}
+.gal-links a {
+  display: block;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-line);
+  color: var(--c-text);
+  text-decoration: none;
+}
+.gal-links a:hover,
+.gal-links a:focus-visible {
+  border-color: var(--c-signal);
+}

@@ -14,13 +14,16 @@ export type ShortcutAction =
   | 'faster'
   | 'focusTimeline'
   | 'cinema'
-  | 'escape';
+  | 'escape'
+  | 'back'
+  | 'home'
+  | 'flyMode';
 
 export interface Shortcut {
   /** Keys as shown to people. */
   keys: readonly string[];
   label: string;
-  group: 'Time' | 'Explore' | 'View';
+  group: 'Time' | 'Navigate' | 'Explore' | 'View';
   /** Handled globally (false = documented only, handled where focus is). */
   action?: ShortcutAction;
 }
@@ -38,7 +41,25 @@ export const SHORTCUTS: readonly Shortcut[] = [
     label: 'Zoom timeline in / out / fit (timeline focused)',
     group: 'Time',
   },
-  { keys: ['/', 'Ctrl K'], label: 'Search', group: 'Explore', action: 'search' },
+  { keys: ['Drag'], label: 'Orbit (or look around in fly mode)', group: 'Navigate' },
+  { keys: ['Scroll', 'Pinch'], label: 'Zoom in / out', group: 'Navigate' },
+  { keys: ['W A S D'], label: 'Fly forward / left / back / right', group: 'Navigate' },
+  { keys: ['Q', 'E'], label: 'Fly down / up', group: 'Navigate' },
+  { keys: ['Shift'], label: 'Fly faster (hold)', group: 'Navigate' },
+  { keys: ['F'], label: 'Switch fly / orbit mode', group: 'Navigate', action: 'flyMode' },
+  {
+    keys: ['B', 'Backspace'],
+    label: 'Back to the previous view',
+    group: 'Navigate',
+    action: 'back',
+  },
+  { keys: ['H'], label: 'Home view', group: 'Navigate', action: 'home' },
+  {
+    keys: ['/', 'Ctrl K'],
+    label: 'Search (Enter flies there)',
+    group: 'Explore',
+    action: 'search',
+  },
   {
     keys: ['Esc'],
     label: 'Close search, panel or cinema mode',
@@ -87,6 +108,16 @@ export function matchShortcut(e: KeyLike): ShortcutAction | null {
     case 'c':
     case 'C':
       return 'cinema';
+    case 'f':
+    case 'F':
+      return 'flyMode';
+    case 'b':
+    case 'B':
+    case 'Backspace':
+      return 'back';
+    case 'h':
+    case 'H':
+      return 'home';
     default:
       return null;
   }

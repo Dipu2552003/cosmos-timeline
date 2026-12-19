@@ -6,6 +6,7 @@
  * the timeline; objects become the current selection (shown by the info panel).
  */
 
+import { useStore } from 'zustand';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { CosmicTime } from '@/core/time';
@@ -77,14 +78,16 @@ export function SearchPalette({
     [epochs],
   );
 
+  const navTargets = useStore(store, (s) => s.navTargets);
   const previewCtx = useMemo(
     () => ({
       epochs,
       objects: SAMPLE_OBJECTS,
       cosmology,
       track: createTrack(defaultSegments(presentS)),
+      navTargets,
     }),
-    [epochs, cosmology, presentS],
+    [epochs, cosmology, presentS, navTargets],
   );
 
   const [query, setQuery] = useState(initialQuery);
@@ -151,6 +154,7 @@ export function SearchPalette({
       }
     } else {
       s.select(r.entry.id);
+      if (s.navTargets.includes(r.entry.id)) s.sendNav({ type: 'flyTo', id: r.entry.id });
     }
     onClose();
   };

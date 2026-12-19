@@ -73,6 +73,18 @@ export function formatDistance(meters: number, digits = 3): string {
   return `${fmt(meters, digits)} m`;
 }
 
+/**
+ * Human-readable speed: m/s and km/s, then multiples of c, then distance per
+ * second once multiples of c stop meaning anything (navigation speed is not physical).
+ */
+export function formatSpeed(mps: number, digits = 3): string {
+  const abs = Math.abs(mps);
+  if (abs < KILOMETER) return `${fmt(mps, digits)} m/s`;
+  if (abs < 0.01 * SPEED_OF_LIGHT) return `${fmt(mps / KILOMETER, digits)} km/s`;
+  if (abs < 1e4 * SPEED_OF_LIGHT) return `${fmt(mps / SPEED_OF_LIGHT, digits)} c`;
+  return `${formatDistance(mps, digits)}/s`;
+}
+
 /** Human-readable cosmic time (input in years). */
 export function formatCosmicTime(years: number, digits = 3): string {
   const abs = Math.abs(years);

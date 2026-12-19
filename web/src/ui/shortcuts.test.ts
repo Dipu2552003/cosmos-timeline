@@ -23,11 +23,17 @@ describe('global shortcuts', () => {
     expect(matchShortcut(key('/'))).toBe('search');
     expect(matchShortcut(key('k', { ctrlKey: true }))).toBe('search');
     expect(matchShortcut(key('k', { metaKey: true }))).toBe('search');
+    expect(matchShortcut(key('f'))).toBe('flyMode');
+    expect(matchShortcut(key('b'))).toBe('back');
+    expect(matchShortcut(key('Backspace'))).toBe('back');
+    expect(matchShortcut(key('h'))).toBe('home');
+    // fly keys are held keys handled by the navigation input layer, not actions
+    for (const k of ['w', 'a', 's', 'd', 'q', 'e']) expect(matchShortcut(key(k))).toBeNull();
   });
 
   it('never steal keys while typing, except Ctrl+K and Esc', () => {
     const typing = { targetKind: 'text' as const };
-    for (const k of [' ', 'r', 'c', '/', '?', 't'])
+    for (const k of [' ', 'r', 'c', '/', '?', 't', 'b', 'Backspace', 'f', 'h'])
       expect(matchShortcut(key(k, typing))).toBeNull();
     expect(matchShortcut(key('k', { ...typing, ctrlKey: true }))).toBe('search');
     expect(matchShortcut(key('Escape', typing))).toBe('escape');

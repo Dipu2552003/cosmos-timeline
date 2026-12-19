@@ -37,11 +37,14 @@ export function InfoPanelView({
   timeNote,
   onClose,
   headingRef,
+  onFlyTo,
 }: {
   state: PanelState;
   timeNote?: string | undefined;
   onClose: () => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  /** Present when the camera can fly to this object. */
+  onFlyTo?: (() => void) | undefined;
 }) {
   const headingId = useId();
   const ready = state.status === 'ready' ? state.info : null;
@@ -84,7 +87,13 @@ export function InfoPanelView({
       )}
 
       {ready && (
-        <ReadyBody info={ready} headingId={headingId} headingRef={headingRef} timeNote={timeNote} />
+        <ReadyBody
+          info={ready}
+          headingId={headingId}
+          headingRef={headingRef}
+          timeNote={timeNote}
+          onFlyTo={onFlyTo}
+        />
       )}
     </aside>
   );
@@ -95,11 +104,13 @@ function ReadyBody({
   headingId,
   headingRef,
   timeNote,
+  onFlyTo,
 }: {
   info: ObjectInfo;
   headingId: string;
   headingRef?: RefObject<HTMLHeadingElement | null> | undefined;
   timeNote?: string | undefined;
+  onFlyTo?: (() => void) | undefined;
 }) {
   const facts = completeFacts(info);
   const anyUncertain = facts.some((f) => f.uncertain);
@@ -167,15 +178,17 @@ function ReadyBody({
         <button
           type="button"
           className="ip-btn"
-          disabled
-          title="Camera navigation arrives in Phase 4"
-          aria-describedby={`${headingId}-fly`}
+          disabled={!onFlyTo}
+          onClick={onFlyTo}
+          aria-describedby={onFlyTo ? undefined : `${headingId}-fly`}
         >
           Fly to
         </button>
-        <span id={`${headingId}-fly`} className="ip-muted">
-          Camera fly-to arrives with navigation (Phase 4)
-        </span>
+        {!onFlyTo && (
+          <span id={`${headingId}-fly`} className="ip-muted">
+            No position yet: arrives with the catalogues (Phase 8)
+          </span>
+        )}
       </div>
     </div>
   );
@@ -214,6 +227,7 @@ export function InfoPanel({ store }: { store: AppStore }) {
   const state = useObjectInfo(id);
   const time = useDisplayTime(store, 4);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const canFly = useStore(store, (s) => (id ? s.navTargets.includes(id) : false));
 
   // move focus to the panel heading when a new object becomes ready (screen readers)
   const readyId = state?.status === 'ready' ? state.info.id : null;
@@ -240,6 +254,7 @@ export function InfoPanel({ store }: { store: AppStore }) {
       timeNote={timeNote}
       onClose={() => store.getState().select(null)}
       headingRef={headingRef}
+      onFlyTo={canFly && id ? () => store.getState().sendNav({ type: 'flyTo', id }) : undefined}
     />
   );
 }

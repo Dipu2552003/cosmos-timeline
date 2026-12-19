@@ -7,17 +7,18 @@
  * each frame that has content gets a render group whose matrix is that transform.
  * Only small camera-relative values ever reach the GPU as float32.
  *
- * Frame loop order: clock → frame transforms → camera → camera space → layers →
- * render → stats. An exception in one frame is caught and reported; the loop goes on.
+ * Frame loop order: clock → frame transforms → navigation (camera pose) →
+ * camera space → layers → markers → render → stats. An exception in one frame is caught and reported; the loop goes on.
  */
 
 import {
-  ACESFilmicToneMapping,
+  Color,
   Group,
   Matrix4,
   PerspectiveCamera,
   Quaternion,
   Scene,
+  Vector3,
   SRGBColorSpace,
   WebGLRenderer,
 } from 'three';
@@ -25,10 +26,20 @@ import { Similarity, Vec3d } from '@/core/math64';
 import type { Frame, FrameContext, FrameGraph } from '@/frames/FrameGraph';
 import { CameraSpace } from '@/frames/CameraSpace';
 import { measurePrecision } from '@/frames/precision';
-import type { Layer, LayerContext } from '@/layers/Layer';
+import { scaleFade, type Layer, type LayerContext } from '@/layers/Layer';
 import { LayerRegistry } from '@/layers/LayerRegistry';
-import { OrbitRig } from '@/camera/OrbitRig';
+import { Navigation } from '@/nav/Navigation';
+import { InputLayer } from '@/nav/input';
+import { emptyInput, type NavCommand, type NavTarget } from '@/nav/types';
+import { MarkerOverlay, type MarkerState } from '@/ui/markers/MarkerOverlay';
 import type { AppStore } from '@/state/store';
+import { RenderPipeline } from '@/render/Pipeline';
+import { QUALITY, QualityGovernor, type QualityTier } from './quality';
+
+export interface EngineOptions {
+  /** 'auto' = reversed-Z when supported, else logarithmic; 'log' forces log depth (comparison). */
+  depth?: 'auto' | 'log';
+}
 
 export interface ViewPreset {
   id: string;
@@ -47,18 +58,33 @@ export interface SceneDefinition {
   initialPreset: string;
   /** Point used for the live precision readout. */
   precisionProbe?: { frame: string; point: Vec3d };
+  /** Objects the camera can fly to (Phase 4). */
+  targets?: readonly NavTarget[];
 }
 
 export class EngineInitError extends Error {}
 
 const STATS_INTERVAL = 0.25; // seconds
 const MAX_DT = 0.1; // seconds; clamps simulation steps after tab switches / hitches
+const FOV_DEG = 55;
+const smoothstep = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
 
 export class Engine {
   private readonly renderer: WebGLRenderer;
+  private readonly pipeline: RenderPipeline;
+  private readonly governor = new QualityGovernor('high');
+  private qualityTier: QualityTier = 'high';
   private readonly scene = new Scene();
   private readonly camera: PerspectiveCamera;
-  private readonly rig: OrbitRig;
+  private readonly nav: Navigation;
+  private readonly input = new InputLayer();
+  private readonly navInput = emptyInput();
+  private readonly markers: MarkerOverlay | null;
+  private readonly markerStates: MarkerState[] = [];
+  private seenJumps = 0;
   private readonly registry = new LayerRegistry();
   private readonly cameraSpace = new CameraSpace();
   private readonly groups = new Map<Frame, Group>();
@@ -78,17 +104,21 @@ export class Engine {
   private readonly tmpSim = new Similarity();
   private readonly tmpMat = new Matrix4();
   private readonly camPos = new Vec3d();
-  private readonly camQuat = new Quaternion();
+  private readonly camQuatInv = new Quaternion();
+  private readonly tmpVec = new Vector3();
   private readonly layerCtx: LayerContext;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly store: AppStore,
     private readonly def: SceneDefinition,
+    opts: EngineOptions = {},
   ) {
     try {
       this.renderer = new WebGLRenderer({
-        antialias: true,
+        antialias: false, // MSAA happens on the HDR target (quality tiers)
+        // reversed-Z where supported (EXT_clip_control), log depth as the fallback
+        reversedDepthBuffer: opts.depth !== 'log',
         logarithmicDepthBuffer: true,
         powerPreference: 'high-performance',
       });
@@ -98,8 +128,11 @@ export class Engine {
       );
     }
     this.renderer.outputColorSpace = SRGBColorSpace;
-    this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.setClearColor(0x020308, 1);
+    // The background must live on the scene: RenderPass clears the HDR target with
+    // autoClear off, using a clear value last computed for the sRGB screen, which
+    // double-encoded the whole frame. A scene background is re-linearised per target.
+    this.scene.background = new Color(0x020308);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const canvas = this.renderer.domElement;
     canvas.style.display = 'block';
@@ -107,9 +140,14 @@ export class Engine {
     container.appendChild(canvas);
     this.listen(canvas, 'webglcontextlost', () => (this.contextLost = true));
     this.listen(canvas, 'webglcontextrestored', () => (this.contextLost = false));
+    // background tabs run at throttled rates: don't let the governor learn from them
+    this.listen(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.governor.warmUp();
+    });
 
-    this.camera = new PerspectiveCamera(55, 1, 1e-3, 1e28);
+    this.camera = new PerspectiveCamera(FOV_DEG, 1, 1e-3, 1e28);
     this.scene.add(this.camera);
+    this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera);
 
     const graph = def.graph;
     this.layerCtx = {
@@ -121,7 +159,11 @@ export class Engine {
       cameraFrame: graph.root,
       distanceToFrame: (f) => this.cameraSpace.distanceTo(f),
       metersPerUnit: (f) => this.cameraSpace.metersPerUnit(f),
+      pixelRatio: this.renderer.getPixelRatio(),
     };
+    const mode = store.getState().qualityMode;
+    this.applyQuality(mode === 'auto' ? 'high' : mode);
+    this.pipeline.setToggles(store.getState().renderToggles);
 
     for (const layer of def.layers) this.addLayer(layer);
     this.cleanups.push(
@@ -130,9 +172,24 @@ export class Engine {
       }),
     );
 
-    this.rig = new OrbitRig(graph.root);
-    this.rig.attach(canvas);
-    this.cleanups.push(() => this.rig.detach());
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.nav = new Navigation(graph, def.targets ?? [], {
+      fovY: (FOV_DEG * Math.PI) / 180,
+      reducedMotion: () => !!reduced?.matches,
+    });
+    this.input.attach(canvas);
+    this.cleanups.push(() => this.input.detach());
+    const targets = this.nav.targetList();
+    store.getState().setNavTargets(targets.map((t) => t.id));
+    this.markers =
+      targets.length > 0
+        ? new MarkerOverlay(container, targets, (id) => {
+            store.getState().select(id);
+            this.nav.flyTo(id);
+          })
+        : null;
+    for (const t of targets) this.markerStates.push({ id: t.id, x: 0, y: 0, opacity: 0 });
+    this.cleanups.push(() => this.markers?.dispose());
     this.applyPreset(def.initialPreset);
 
     this.cleanups.push(
@@ -140,6 +197,11 @@ export class Engine {
         if (s.presetRequest && s.presetRequest !== prev.presetRequest) {
           this.applyPreset(s.presetRequest.id);
         }
+        if (s.navCommand && s.navCommand !== prev.navCommand) this.onNavCommand(s.navCommand);
+        if (s.qualityMode !== prev.qualityMode) {
+          this.applyQuality(s.qualityMode === 'auto' ? this.governor.tier : s.qualityMode);
+        }
+        if (s.renderToggles !== prev.renderToggles) this.pipeline.setToggles(s.renderToggles);
       }),
     );
 
@@ -149,6 +211,22 @@ export class Engine {
     this.resize();
 
     this.raf = requestAnimationFrame(this.loop);
+    if (import.meta.env.DEV) {
+      // test hook: render one frame on demand (measurement sweeps run even when
+      // the page gets no animation frames, e.g. a hidden preview pane)
+      const g = globalThis as Record<string, unknown>;
+      g.__uttRenderFrame = () => {
+        this.frame(1 / 60, performance.now());
+        return this.pipeline.depthMode;
+      };
+      g.__uttNav = this.nav; // measurement scripts (Phase 4 review)
+      g.__uttCamera = this.camera;
+      this.cleanups.push(() => {
+        delete g.__uttRenderFrame;
+        delete g.__uttNav;
+        delete g.__uttCamera;
+      });
+    }
   }
 
   // --- layers and frames -------------------------------------------------------
@@ -172,7 +250,7 @@ export class Engine {
   private onFrameRemoved(frame: Frame): void {
     for (const [id, f] of this.layerFrames) if (f === frame) this.removeLayer(id);
     this.pruneGroup(frame);
-    if (this.rig.frame === frame) this.applyPreset(this.def.initialPreset);
+    if (this.nav.pose.frame === frame) this.applyPreset(this.def.initialPreset);
   }
 
   private groupFor(frame: Frame): Group {
@@ -203,7 +281,46 @@ export class Engine {
       console.error(`Preset "${id}": camera frame "${frame.id}" is not metric; ignored.`);
       return;
     }
-    this.rig.set(frame, new Vec3d(), p.distance, p.yaw ?? 0.6, p.pitch ?? 0.35);
+    this.nav.setOrbit(frame, p.distance, p.yaw ?? 0.6, p.pitch ?? 0.35);
+  }
+
+  private onNavCommand(cmd: NavCommand): void {
+    switch (cmd.type) {
+      case 'flyTo':
+        this.nav.flyTo(cmd.id);
+        break;
+      case 'back':
+        this.nav.back();
+        break;
+      case 'home': {
+        const p = this.def.presets.find((x) => x.id === this.def.initialPreset);
+        if (p && this.def.graph.has(p.frame)) {
+          const view = this.nav.orbitView(
+            this.def.graph.get(p.frame),
+            p.distance,
+            p.yaw ?? 0.6,
+            p.pitch ?? 0.35,
+          );
+          this.nav.flyToView(view);
+        }
+        break;
+      }
+      case 'toggleFly':
+        this.nav.toggleFly();
+        break;
+    }
+  }
+
+  // --- quality ------------------------------------------------------------------
+
+  private applyQuality(tier: QualityTier): void {
+    const q = QUALITY[tier];
+    this.qualityTier = tier;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.maxPixelRatio));
+    this.layerCtx.pixelRatio = this.renderer.getPixelRatio();
+    this.pipeline.setQuality(q);
+    this.registry.setQuality(q);
+    this.resize();
   }
 
   // --- loop ---------------------------------------------------------------------
@@ -212,6 +329,7 @@ export class Engine {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
+    this.pipeline.setSize(w, h);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.camera.aspect = w / h;
@@ -233,6 +351,11 @@ export class Engine {
       this.loopError = msg;
     }
     this.statsCpuMs += performance.now() - cpuStart;
+    // automatic quality: the governor watches real frame times (criterion 3.E)
+    if (this.store.getState().qualityMode === 'auto') {
+      const changed = this.governor.sample(realDt * 1000);
+      if (changed) this.applyQuality(changed);
+    }
     this.statsFrames++;
     this.statsElapsed += realDt;
     if (this.statsElapsed >= STATS_INTERVAL) this.publishStats();
@@ -252,17 +375,21 @@ export class Engine {
       scaleFactor: state.cosmology.scaleFactorAtSeconds(time.sinceBigBangS),
     };
 
-    // 2. frames and camera
+    // 2. frames and camera (navigation owns the pose)
     graph.update(frameCtx);
-    this.rig.update(dt);
-    this.rig.localPosition(this.camPos);
-    this.rig.orientation(this.camQuat);
-    this.camera.quaternion.copy(this.camQuat);
-    this.camera.near = Math.max(1e-6, this.rig.getDistance() * 1e-4);
+    const nav = this.nav;
+    nav.update(dt, this.input.consume(this.navInput));
+    this.camPos.copy(nav.pose.position);
+    this.camera.quaternion.copy(nav.pose.orientation);
+    this.camera.near = Math.max(1e-6, nav.referenceDistance * 1e-4);
     this.camera.updateProjectionMatrix();
+    if (nav.jumps !== this.seenJumps) {
+      this.seenJumps = nav.jumps;
+      this.fadeIn(); // reduced motion: a short fade instead of a flight
+    }
 
     // 3. floating origin: one pass over the frame graph, then place render groups
-    this.cameraSpace.update(graph, this.rig.frame, this.camPos);
+    this.cameraSpace.update(graph, nav.pose.frame, this.camPos);
     for (const [frame, group] of this.groups) {
       const m = this.cameraSpace.modelView(frame, this.tmpSim);
       const r = m.rotation;
@@ -285,11 +412,49 @@ export class Engine {
     ctx.scaleFactor = frameCtx.scaleFactor;
     ctx.dt = dt;
     ctx.wallSeconds = (now - this.startTime) / 1000;
-    ctx.cameraFrame = this.rig.frame;
+    ctx.cameraFrame = nav.pose.frame;
     this.registry.update(ctx);
+    this.updateMarkers();
 
-    // 5. render
-    this.renderer.render(this.scene, this.camera);
+    // 5. render (HDR pipeline: bloom → AgX → sRGB + dither)
+    this.pipeline.render();
+  }
+
+  /** Project each target to the screen and fade its marker by distance and apparent size. */
+  private updateMarkers(): void {
+    if (!this.markers) return;
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    const p = this.camera.projectionMatrix.elements;
+    this.camQuatInv.copy(this.camera.quaternion).invert();
+    const targets = this.nav.targetList();
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i]!;
+      const st = this.markerStates[i]!;
+      st.opacity = 0;
+      if (!this.def.graph.has(t.frame)) continue;
+      const rel = this.cameraSpace.modelView(this.def.graph.get(t.frame), this.tmpSim).translation;
+      const d = rel.length();
+      if (!(d > 0)) continue;
+      const v = this.tmpVec.set(rel.x / d, rel.y / d, rel.z / d).applyQuaternion(this.camQuatInv);
+      if (v.z > -1e-3) continue; // behind the camera
+      st.x = ((1 + (p[0]! * v.x) / -v.z) / 2) * w;
+      st.y = ((1 - (p[5]! * v.y) / -v.z) / 2) * h;
+      if (st.x < -50 || st.x > w + 50 || st.y < -50 || st.y > h + 50) continue;
+      const size = 1 - smoothstep(0.03, 0.08, t.radius / d); // the object itself is on screen
+      st.opacity = scaleFade(d, t.markerRange, 0.4) * size;
+    }
+    this.markers.update(this.markerStates, this.nav.focusId);
+  }
+
+  private fadeIn(): void {
+    const c = this.renderer.domElement;
+    c.style.transition = 'none';
+    c.style.opacity = '0';
+    requestAnimationFrame(() => {
+      c.style.transition = 'opacity 400ms ease-out';
+      c.style.opacity = '1';
+    });
   }
 
   private publishStats(): void {
@@ -301,7 +466,7 @@ export class Engine {
           this.def.graph,
           this.def.graph.get(probe.frame),
           probe.point,
-          this.rig.frame,
+          this.nav.pose.frame,
           this.camPos,
         );
       } catch {
@@ -311,13 +476,25 @@ export class Engine {
     this.store.getState().setStats({
       fps: this.statsFrames / this.statsElapsed,
       frameMs: this.statsCpuMs / this.statsFrames,
-      cameraFrame: this.rig.frame.label,
-      cameraDistance: this.rig.getDistance(),
+      cameraFrame: this.nav.pose.frame.label,
+      cameraDistance: this.nav.range.distance,
       floatingOriginError: precision.floatingOriginError,
       naiveGlobalError: precision.naiveGlobalError,
       probeDistance: precision.distance,
       layers: this.registry.status(),
       loopError: this.contextLost ? 'WebGL context lost — waiting for restore' : this.loopError,
+      depthMode: this.pipeline.depthMode,
+      qualityTier: this.qualityTier,
+      navMode: this.nav.mode,
+      cameraSpeed: this.nav.speed,
+      nearestLabel: this.nav.range.label,
+      nearestDistance: this.nav.nearest?.distance ?? 0,
+      focusId: this.nav.focusId,
+      lastReparent: this.nav.lastReparent
+        ? `${this.nav.lastReparent.from} → ${this.nav.lastReparent.to}`
+        : null,
+      reparentCount: this.nav.reparentCount,
+      canGoBack: this.nav.historyLength > 0,
     });
     this.statsFrames = 0;
     this.statsElapsed = 0;
@@ -336,6 +513,7 @@ export class Engine {
     cancelAnimationFrame(this.raf);
     for (const c of this.cleanups.splice(0)) c();
     this.registry.dispose();
+    this.pipeline.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();

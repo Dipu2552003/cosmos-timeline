@@ -1,0 +1,74 @@
+/* Navigation target markers over the 3D view (Phase 4.1). Tokens only. */
+
+.nav-markers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity var(--m-base) var(--m-ease);
+}
+
+/* hidden with the interface in cinema mode and when idle */
+.is-cinema-root .nav-markers,
+.hide-cursor .nav-markers {
+  opacity: 0;
+}
+.is-cinema-root .nav-marker,
+.hide-cursor .nav-marker {
+  pointer-events: none;
+}
+
+.nav-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0;
+  color: var(--c-text2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  will-change: transform, opacity;
+}
+
+.nav-marker-ring {
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-pill);
+  flex: none;
+}
+
+.nav-marker-label {
+  padding: 1px var(--sp-1);
+  text-shadow: 0 0 6px var(--c-void);
+}
+
+.nav-marker:hover,
+.nav-marker:focus-visible {
+  color: var(--c-text);
+}
+.nav-marker:hover .nav-marker-ring,
+.nav-marker:focus-visible .nav-marker-ring {
+  border-color: var(--c-signal);
+}
+.nav-marker:focus-visible {
+  outline: 1px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+.nav-marker.is-focus {
+  color: var(--c-signal);
+}
+.nav-marker.is-focus .nav-marker-ring {
+  border-color: var(--c-signal);
+}

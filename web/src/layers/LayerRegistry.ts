@@ -5,6 +5,7 @@
  */
 
 import { layerVisibility, type Layer, type LayerContext } from './Layer';
+import type { QualitySettings } from '@/engine/quality';
 
 export type LayerState = 'loading' | 'ready' | 'failed';
 
@@ -29,6 +30,22 @@ const HIDDEN_BELOW = 1e-3;
 
 export class LayerRegistry {
   private readonly entries = new Map<string, Entry>();
+  private quality: QualitySettings | null = null;
+
+  /** Apply a quality tier to all layers (and to layers added later). */
+  setQuality(q: QualitySettings): void {
+    this.quality = q;
+    for (const e of this.entries.values()) this.applyQuality(e);
+  }
+
+  private applyQuality(entry: Entry): void {
+    if (!this.quality || !entry.layer.setQuality) return;
+    try {
+      entry.layer.setQuality(this.quality);
+    } catch (err) {
+      this.fail(entry, err);
+    }
+  }
 
   /** Register a layer and start loading it. Hidden until loaded. */
   add(layer: Layer): void {
@@ -36,6 +53,7 @@ export class LayerRegistry {
     const entry: Entry = { layer, state: 'loading', visibility: 0, abort: new AbortController() };
     this.entries.set(layer.id, entry);
     layer.object.visible = false;
+    this.applyQuality(entry);
 
     if (!layer.load) {
       entry.state = 'ready';

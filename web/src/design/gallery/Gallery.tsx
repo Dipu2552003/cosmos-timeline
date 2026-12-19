@@ -90,7 +90,121 @@ function Section({
   );
 }
 
-const CHECKLIST: Array<[string, string, 'pass' | 'partial' | 'pending', string]> = [
+type CheckRow = [string, string, 'pass' | 'partial' | 'pending', string];
+
+/** Phase 3 (PROJECT.md §16.2), measured on the reference GTX 1060 at 1440 × 900. */
+const PHASE3_CHECKLIST: CheckRow[] = [
+  [
+    '3.A',
+    'HDR → bloom → AgX → sRGB with dither; stages switchable',
+    'pass',
+    'Dev panel (`) toggles; background measured (2, 3, 8) as designed after fixing a double sRGB encoding',
+  ],
+  [
+    '3.B',
+    'Depth decision from measurements; no z-fighting 1 mm … 10²⁷ m',
+    'pass',
+    'Depth lab, nested spheres: reversed-Z leaks 0 px at gaps 10⁻³ and 10⁻⁴ at every scale; log depth leaks at 10⁻⁴ and 15 % at 1 mm. Reversed-Z chosen, log kept as fallback',
+  ],
+  [
+    '3.C',
+    'Blackbody colours within tolerance; 5 mag = ×100 flux',
+    'pass',
+    'stars.test.ts: illuminant A and D65 chromaticity within 0.004',
+  ],
+  [
+    '3.D',
+    '≥ 60 fps with ≥ 100k stars (high); ≥ 30 fps (low)',
+    'pass',
+    '300k stars: 75 fps vsync-locked at high and low (p95 13.4 ms). A slower machine is not yet measured',
+  ],
+  [
+    '3.E',
+    'Governor steps down in ~2 s, up with hysteresis, no oscillation',
+    'pass',
+    'quality.test.ts (9 tests incl. vsync-locked displays, warm-up, back-off); auto holds high live',
+  ],
+  [
+    '3.F',
+    'Star shaders valid from 1 m to 10²⁷ m',
+    'pass',
+    'Depth lab star: identical peak 169 from 1 mm to 10²⁷ m (after lowering a distance clamp that hid stars closer than ~31 km)',
+  ],
+  ['3.G', 'It looks like space (your sign-off)', 'pass', 'Approved 2026-12-16'],
+  ['3.H', '`npm run check` passes; no console errors', 'pass', '131 tests; checked at every step'],
+];
+
+const PHASE4_CHECKLIST: CheckRow[] = [
+  [
+    '4.A',
+    'Sun → Milky Way → M31 in under 10 s, no pops, jitter or clipping',
+    'pass',
+    'Measured in the browser: 3.48 s + 1.63 s = 5.1 s; per-frame step under 25 % of the view scale (unit test)',
+  ],
+  [
+    '4.B',
+    'No jitter: still target moves < 0.5 px at any scale',
+    'pass',
+    'Markers moved 0 px over 60 idle frames at 40 AU, 600 pc, galaxy, Local Group and cosmic scale',
+  ],
+  [
+    '4.C',
+    'Re-parenting is seamless (< 10⁻⁹ relative)',
+    'pass',
+    'pose.test.ts: position and view direction continuous across frame switches; 4 switches in the Sun → galaxy flight',
+  ],
+  [
+    '4.D',
+    'Scale-aware free-fly speed (10r → 2r within ×2, planet to galaxy)',
+    'pass',
+    'Navigation.test.ts: same approach time for a 10⁷ m planet and the Sun; speed model is size-independent by construction',
+  ],
+  [
+    '4.E',
+    'Never inside a solid surface',
+    'pass',
+    'Orbit zoom, full-boost fly-in and go-to all stay outside 1.02 R (unit tests)',
+  ],
+  [
+    '4.F',
+    'Go-to 1.5–6 s, interruptible within one frame, reduced motion, back',
+    'pass',
+    'zoomPan + Navigation tests; live flights 1.6–3.7 s; reduced motion jumps with a fade',
+  ],
+  [
+    '4.G',
+    'Mouse, trackpad, touch, keyboard; listed in help; no conflicts',
+    'partial',
+    'Mouse, wheel and keys verified live; pinch and touch implemented but not tried on a real device',
+  ],
+  [
+    '4.H',
+    'Search Enter and "Fly to" for every target; telemetry',
+    'pass',
+    '12 targets; telemetry shows range, target, speed and mode',
+  ],
+  ['4.I', 'Navigation < 0.3 ms CPU per frame', 'pass', '0.04 ms per frame measured in the browser'],
+  ['4.J', '`npm run check` passes; no console errors', 'pass', '154 tests'],
+  ['4.K', 'It feels right (your sign-off)', 'pass', 'Approved 2026-12-19'],
+];
+
+const PHASE4_VIEWS: Array<[string, string]> = [
+  ['?preset=sun', 'Start at the Sun, then search “Andromeda” and press Enter'],
+  ['?preset=local-group', 'Local Group: Milky Way, LMC, M31, M33 markers'],
+  ['?preset=local', 'Local stars: Betelgeuse, Pleiades and Orion markers'],
+];
+
+const PHASE3_VIEWS: Array<[string, string]> = [
+  ['?preset=sun', 'The Sun — limb-darkened disc, contained bloom corona'],
+  ['?preset=solar', 'Solar neighbourhood — Milky Way band, star colours'],
+  ['?preset=local', 'Local stars (~600 pc)'],
+  ['?preset=galaxy', 'Galaxy — 300k procedural stars, bulge + 4 arms'],
+  ['?preset=cosmic', 'Cosmic web (test pattern, replaced in Phase 6)'],
+  ['?view=depth', 'Depth lab — z-fighting and shader sweep (3.B, 3.F)'],
+  ['?view=depth&depth=log', 'Depth lab with forced log depth (comparison)'],
+];
+
+const CHECKLIST: CheckRow[] = [
   [
     '2.A',
     'Visual direction chosen; components use tokens only',
@@ -139,6 +253,37 @@ const CHECKLIST: Array<[string, string, 'pass' | 'partial' | 'pending', string]>
 
 const STATUS_LABEL = { pass: 'Met', partial: 'Partly', pending: 'Your call' } as const;
 
+function CheckTable({ rows }: { rows: CheckRow[] }) {
+  return (
+    <table className="gal-check">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Criterion</th>
+          <th scope="col">Status</th>
+          <th scope="col">Evidence</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([id, what, status, evidence]) => (
+          <tr key={id}>
+            <td>{id}</td>
+            <td>
+              <Md text={what} />
+            </td>
+            <td>
+              <span className={`gal-status is-${status}`}>{STATUS_LABEL[status]}</span>
+            </td>
+            <td>
+              <Md text={evidence} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function Gallery() {
   const g = useMemo(() => {
     const now = makeStore();
@@ -169,7 +314,7 @@ export function Gallery() {
   return (
     <div className="gal">
       <header className="gal-head">
-        <p className="gal-kicker">Phase 2 · design review</p>
+        <p className="gal-kicker">Phases 2–4 · design, rendering and navigation review</p>
         <h1>Universe Through Time — component gallery</h1>
         <p>
           Real components, isolated state, Telemetry design tokens. Open the{' '}
@@ -177,7 +322,9 @@ export function Gallery() {
         </p>
         <nav aria-label="Sections">
           {[
-            ['checklist', 'Checklist'],
+            ['phase4', 'Phase 4'],
+            ['phase3', 'Phase 3'],
+            ['checklist', 'Phase 2 checklist'],
             ['foundations', 'Foundations'],
             ['topbar', 'Top bar'],
             ['telemetry', 'Telemetry'],
@@ -194,34 +341,35 @@ export function Gallery() {
         </nav>
       </header>
 
+      <section id="phase4" className="gal-section" aria-labelledby="phase4-h">
+        <h2 id="phase4-h">Phase 4 · navigation (PROJECT.md §17.2)</h2>
+        <CheckTable rows={PHASE4_CHECKLIST} />
+        <h3 className="gal-subhead">Live views</h3>
+        <ul className="gal-links">
+          {PHASE4_VIEWS.map(([href, label]) => (
+            <li key={href}>
+              <a href={href}>{label}</a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="phase3" className="gal-section" aria-labelledby="phase3-h">
+        <h2 id="phase3-h">Phase 3 · core 3D environment (PROJECT.md §16.2)</h2>
+        <CheckTable rows={PHASE3_CHECKLIST} />
+        <h3 className="gal-subhead">Live views</h3>
+        <ul className="gal-links">
+          {PHASE3_VIEWS.map(([href, label]) => (
+            <li key={href}>
+              <a href={href}>{label}</a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section id="checklist" className="gal-section" aria-labelledby="checklist-h">
-        <h2 id="checklist-h">Acceptance checklist (PROJECT.md §15.2)</h2>
-        <table className="gal-check">
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">Criterion</th>
-              <th scope="col">Status</th>
-              <th scope="col">Evidence</th>
-            </tr>
-          </thead>
-          <tbody>
-            {CHECKLIST.map(([id, what, status, evidence]) => (
-              <tr key={id}>
-                <td>{id}</td>
-                <td>
-                  <Md text={what} />
-                </td>
-                <td>
-                  <span className={`gal-status is-${status}`}>{STATUS_LABEL[status]}</span>
-                </td>
-                <td>
-                  <Md text={evidence} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <h2 id="checklist-h">Phase 2 acceptance checklist (PROJECT.md §15.2) — approved</h2>
+        <CheckTable rows={CHECKLIST} />
       </section>
 
       <Foundations />
@@ -389,7 +537,14 @@ export function Gallery() {
           height={600}
           wide
         >
-          <ShortcutsHelp onClose={noop} autoHide onAutoHide={noop} embedded />
+          <ShortcutsHelp
+            onClose={noop}
+            autoHide
+            onAutoHide={noop}
+            quality="auto"
+            onQuality={noop}
+            embedded
+          />
         </Specimen>
         <Specimen
           title="Cinema-mode hint"
