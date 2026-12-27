@@ -43,6 +43,7 @@ uniform float uMinFlux;
 uniform float uMaxSize;
 uniform float uBrightness;
 uniform float uOpacity;
+uniform vec3 uTint;
 varying vec3 vColor;
 
 void main() {
@@ -53,7 +54,7 @@ void main() {
   float flux = exp2(-0.4 * (appMag - uMagLimit) * 3.3219281);
   float size = clamp(1.6 * pow(flux, 0.22), 1.25, uMaxSize);
   gl_PointSize = size * uPixelRatio;
-  vColor = color * clamp(flux, uMinFlux, 64.0) * uBrightness * uOpacity;
+  vColor = color * clamp(flux, uMinFlux, 64.0) * uBrightness * uOpacity * uTint;
   gl_Position = projectionMatrix * mv;
   #include <logdepthbuf_vertex>
 }
@@ -94,6 +95,7 @@ export function createStarMaterial(opts: StarMaterialOptions = {}): ShaderMateri
       uMaxSize: { value: opts.maxSize ?? 14 },
       uBrightness: { value: opts.brightness ?? 1 },
       uOpacity: { value: 1 },
+      uTint: { value: new Color(1, 1, 1) },
     },
     transparent: true,
     depthWrite: false,

@@ -65,3 +65,32 @@ Anything shown to users must trace back to an entry here or in `DATA_SOURCES.md`
   - The camera must live in the deepest frame near it. A float64 coordinate of magnitude X has resolution ≈ X·1.1e-16, so a frame origin 8 kpc away cannot resolve centimetre detail.
 - **Comoving coordinates:** cosmic-scale layers store comoving positions. Their frame's scale is a(t) × unit, so cosmic expansion is a single time-dependent transform.
 - **Shader rule:** view-space coordinates at cosmic scale reach ~1e26 m. Squaring them overflows float32 (max ~3.4e38), so cosmic-scale shaders must avoid squared view-space distances; this is to be handled in Phase 3.
+
+## Era visuals (`web/src/core/era.ts`, `web/src/scenes/cosmos/`)
+
+- **Fog (artistic).** Opacity falls smoothly between z = 1300 and 900. Colour is a blackbody at the model temperature, clamped to 1000–30,000 K; brightness and texture are artistic.
+- **Cosmic web (modeled).** Zel'dovich approximation x = q + D(t)·ψ(q). ψ is a sum of 96 plane waves (35–175 comoving Mpc) with a chosen amplitude (rms density contrast 1.4 at D = 1): it is **not** a measured power spectrum. It ignores what happens after streams cross. Early contrast is exaggerated to be visible. It is a typical universe, not ours.
+- **First stars, bubbles (schematic).** The fraction of lit particles follows a hand-set ramp from 100 Myr; reionization runs z = 15 → 6.
+- **Galaxy assembly (modeled).** The fraction of stars drawn follows the cumulative cosmic star-formation history (Madau & Dickinson 2014), the same for every galaxy. Young galaxies are drawn brighter and bluer as a look, not a measurement. Shape and size do not evolve.
+
+## Lifetimes (`web/src/content/lifetimes.ts`)
+
+Rounded literature estimates: Sun 4.568 Gyr old, Proxima ~4.85 Gyr, Sirius ~240 Myr, Betelgeuse ~10 Myr, Pleiades ~110 Myr, Orion Nebula ~3 Myr. Galaxies are taken to exist from 1 Gyr, Virgo from 4 Gyr, Laniakea (a present-day definition) from 10 Gyr. Uncertainties of tens of per cent are normal, and galaxy formation is gradual.
+
+## Look of galaxies and eras (milestone 2 polish)
+
+Galaxy glow, dust lanes and star-forming regions are procedural and follow the same spiral law as
+the stars; they are not maps of the Milky Way. The number and brightness of pink star-forming
+regions follow the cosmic star-formation rate (modeled). The colour of the cosmic web changes by era
+only so the eras can be told apart: unlit matter emits no light.
+
+## Solar System (Deep zoom)
+
+- Planets: JPL "Approximate Positions of the Planets" (Standish), fitted for 1800–2050. Outside that
+  the screen says positions are rough; the slow element changes stop accumulating after ±3000 years,
+  so deep-time positions are schematic.
+- Moon: largest terms of the classical lunar series. Other moons: circular mean orbits in the planet's
+  equator plane; radius and period are right, the phase is approximate.
+- Surfaces, clouds and ring grain are generated in code. They are not maps.
+- Sizes are to scale. Sunlight does not dim with distance (artistic exposure), and moons cast no
+  shadows on planets, so eclipses are not drawn.

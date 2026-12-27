@@ -1,13 +1,15 @@
 /**
  * Default scene: the Sun inside a procedural Milky-Way-like galaxy, the Local
  * Group around it and the (test-pattern) cosmic web far behind, plus the Phase 4
- * navigation targets (a small, rounded sample of real objects).
+ * navigation targets (a small, rounded sample of real objects). Since Phase 5
+ * the early universe (fog, growing web) is here too, and everything has a birth.
  *
  *   universe (root, metres)
- *   ├─ comoving       scale = a(t) · Mpc → cosmic web (procedural test pattern)
+ *   ├─ comoving       scale = a(t) · Mpc → cosmic web (Zel'dovich model)
  *   ├─ lg             Local Group (galaxy axes) — M31, M33 (stand-ins)
  *   │  └─ galaxy      procedural star field (replaced by catalogues in Phase 8)
  *   │     ├─ sun      8.2 kpc from the centre: limb-darkened surface + star point
+ *   │     │  └─ planets (moving with the date) └─ their large moons
  *   │     ├─ stars    Proxima, Sirius, Betelgeuse; clusters M45, M42
  *   │     └─ lmc      Large Magellanic Cloud (stand-in)
  *   ├─ virgo          Virgo Cluster (marker only)
@@ -19,40 +21,27 @@
 
 import { Mat3d, Similarity, Vec3d } from '@/core/math64';
 import { AU, KILOPARSEC, MEGAPARSEC, PARSEC } from '@/core/units';
-import { FrameGraph, type Frame } from '@/frames/FrameGraph';
+import { FrameGraph } from '@/frames/FrameGraph';
 import type { Layer } from '@/layers/Layer';
 import type { SceneDefinition, ViewPreset } from '@/engine/Engine';
 import { SUN_ABS_MAG } from '@/physics/stars';
 import { SUN_POSITION } from './galaxy/proceduralGalaxy';
-import { cosmicWebLayer } from './precisionLab';
-import { clusterLayer, galaxyLayer, smoothstep, starLayer } from './bodies';
+import { referenceCosmology } from '@/core/cosmology';
+import { birthFade, bornYears } from '@/content/lifetimes';
+import { cosmicWebLayer } from './cosmos/web';
+import { fogLayer } from './cosmos/fog';
+import { clusterLayer, galaxyLayer, starLayer, type Lifetime } from './bodies';
 import { SAMPLE_TARGETS, SUN_RADIUS } from './sampleTargets';
+import { SOLAR_BODIES } from '@/solar/bodiesData';
+import { SOLAR_TARGETS } from '@/solar/targets';
+import { bodyOffset, planetLayer } from '@/solar/planetLayer';
+import { orbitLayer } from '@/solar/orbitLayer';
 
 /** Stars in the procedural galaxy at the high quality tier. */
 export const GALAXY_STAR_COUNT = 300_000;
 const SUN_TEMPERATURE = 5772;
 /** Orientation of the galaxy (and Local Group) in the universe frame. */
 const GALAXY_TILT = Mat3d.fromAxisAngle(1, 0, 0.3, 0.35);
-
-/**
- * The cosmic-web test pattern, seen from the galaxy. Its own visibility can't
- * hide it from inside (the camera is always inside its bounding sphere), so it
- * fades with the camera's distance from the galaxy: invisible from within the
- * galaxy (distant galaxies are far below naked-eye limits), full beyond ~20 Mpc.
- * HDR brightness is reduced so dense overlaps don't bloom into haze.
- */
-function distantWebLayer(comoving: Frame, galaxy: Frame): Layer {
-  const base = cosmicWebLayer(comoving);
-  const lo = Math.log10(0.5 * MEGAPARSEC);
-  const hi = Math.log10(20 * MEGAPARSEC);
-  return {
-    ...base,
-    update: (ctx, v) => {
-      const d = Math.log10(Math.max(ctx.distanceToFrame(galaxy), 1));
-      base.update?.(ctx, v * 0.35 * smoothstep(lo, hi, d));
-    },
-  };
-}
 
 export const MILKY_WAY_PRESETS: readonly ViewPreset[] = [
   { id: 'sun', label: 'The Sun', frame: 'sun', distance: 12 * SUN_RADIUS, yaw: 0.4, pitch: 0.15 },
@@ -76,7 +65,7 @@ export const MILKY_WAY_PRESETS: readonly ViewPreset[] = [
     id: 'galaxy',
     label: 'Galaxy',
     frame: 'galaxy',
-    distance: 48 * KILOPARSEC,
+    distance: 40 * KILOPARSEC,
     yaw: 0.5,
     pitch: 0.75,
   },
@@ -88,7 +77,7 @@ export const MILKY_WAY_PRESETS: readonly ViewPreset[] = [
     yaw: 0.3,
     pitch: 0.5,
   },
-  { id: 'cosmic', label: 'Cosmic web', frame: 'universe', distance: 2.5e26, yaw: 0.6, pitch: 0.3 },
+  { id: 'cosmic', label: 'Cosmic web', frame: 'universe', distance: 2.8e25, yaw: 0.6, pitch: 0.3 },
 ];
 
 export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
@@ -109,6 +98,11 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
     influenceRadius: 3 * MEGAPARSEC,
   });
   const layers: Layer[] = [];
+  const age = referenceCosmology.ageYears;
+  const life = (id: string, assembles = false): Lifetime => {
+    const born = bornYears(id, age);
+    return { born, fade: birthFade(born, age), assembles };
+  };
 
   // parents before children
   const rank = { universe: 0, lg: 1, galaxy: 2 } as const;
@@ -140,7 +134,8 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
           radius: t.radius,
           temperature: b.temperature,
           absMag: b.absMag,
-          bornYears: 1e9,
+          bornYears: life(t.id).born,
+          birthFade: life(t.id).fade,
           exposureFrame: graph.get('galaxy'),
         }),
       );
@@ -153,6 +148,7 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
           seed: b.seed,
           radius: t.radius,
           exposureFrame: graph.get('galaxy'),
+          life: life(t.id),
         }),
       );
     } else {
@@ -167,6 +163,7 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
             arms: b.arms,
             bulgeFraction: b.bulgeFraction,
           },
+          life(t.id, true),
         ),
       );
     }
@@ -174,11 +171,13 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
 
   const galaxy = graph.get('galaxy');
   layers.unshift(
-    distantWebLayer(comoving, galaxy),
+    fogLayer(graph.root),
+    cosmicWebLayer(comoving, galaxy, bornYears('milky-way', age)),
     galaxyLayer(
       galaxy,
       { id: 'galaxy-stars', label: 'Galaxy stars (procedural)' },
       { count: GALAXY_STAR_COUNT, clearCentre: SUN_POSITION, clearRadius: 3 * PARSEC },
+      life('milky-way', true),
     ),
   );
   layers.push(
@@ -189,15 +188,35 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
       radius: SUN_RADIUS,
       temperature: SUN_TEMPERATURE,
       absMag: SUN_ABS_MAG,
+      bornYears: life('sun').born,
+      birthFade: life('sun').fade,
       exposureFrame: galaxy,
     }),
   );
+
+  // the Solar System: frames that move with the date, parents first
+  for (const body of SOLAR_BODIES) {
+    const parent = graph.get(body.parent ?? 'sun');
+    const frame = graph.add(
+      {
+        id: body.id,
+        label: body.name,
+        influenceRadius: body.influence,
+        evaluate: (ctx, t) => {
+          bodyOffset(body, ctx.time.sinceEpochS / 86400, t.translation);
+        },
+      },
+      parent,
+    );
+    const born = bornYears(body.id, age);
+    layers.push(orbitLayer(parent, frame, body, born), planetLayer(frame, body, born));
+  }
 
   return {
     graph,
     layers,
     presets: MILKY_WAY_PRESETS,
     initialPreset,
-    targets: SAMPLE_TARGETS,
+    targets: [...SAMPLE_TARGETS, ...SOLAR_TARGETS],
   };
 }

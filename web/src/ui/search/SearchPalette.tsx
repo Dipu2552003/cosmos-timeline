@@ -6,6 +6,7 @@
  * the timeline; objects become the current selection (shown by the info panel).
  */
 
+import { existsAt } from '@/content/lifetimes';
 import { useStore } from 'zustand';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -86,8 +87,9 @@ export function SearchPalette({
       cosmology,
       track: createTrack(defaultSegments(presentS)),
       navTargets,
+      formed: (id: string) => existsAt(id, store.getState().time.years, cosmology.ageYears),
     }),
-    [epochs, cosmology, presentS, navTargets],
+    [epochs, cosmology, presentS, navTargets, store],
   );
 
   const [query, setQuery] = useState(initialQuery);

@@ -348,6 +348,7 @@
     border-right: 0;
   }
   .shell-grid div.is-wide,
+  .shell-grid div:nth-child(4),
   .shell-phase-note {
     display: none;
   }
@@ -451,5 +452,39 @@
 @media (max-width: 640px) {
   .shell-hero.is-long {
     font-size: 24px;
+  }
+}
+
+/* ?record: only what tells the story (time, captions, timeline) */
+.shell.is-record {
+  cursor: none;
+}
+
+.shell.is-record .shell-top,
+.shell.is-record .shell-grid,
+.shell.is-record .shell-phase,
+.shell.is-record .shell-frame,
+.shell.is-record .pub-controls,
+.shell.is-record .tour-bar {
+  display: none;
+}
+
+/* short windows (laptops): keep the left readouts clear of the timeline */
+@media (max-height: 760px) and (min-width: 641px) {
+  .shell-telemetry {
+    top: 84px;
+  }
+  .shell-hero {
+    font-size: 40px;
+    margin-bottom: var(--sp-2);
+  }
+  .shell-grid {
+    margin-bottom: var(--sp-3);
+  }
+  .shell-grid div {
+    padding-block: 3px 4px;
+  }
+  .shell-phase-note {
+    display: none;
   }
 }

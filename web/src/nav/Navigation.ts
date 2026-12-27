@@ -15,7 +15,7 @@
  */
 
 import { Quaternion, Vector3 } from 'three';
-import { Vec3d } from '@/core/math64';
+import { Mat3d, Vec3d } from '@/core/math64';
 import type { Frame, FrameGraph } from '@/frames/FrameGraph';
 import { convertPose, Pose, reparent } from './pose';
 import type { NavInput, NavMode, NavTarget } from './types';
@@ -70,6 +70,13 @@ interface OrbitState {
   targetId: string | null;
 }
 
+/** Where to stand while the place being looked at does not exist yet (Phase 5.5). */
+export interface RegionView {
+  frame: Frame;
+  /** Camera distance from the frame origin, metres (follows cosmic expansion). */
+  distance: number;
+}
+
 /** A view to return to (back history, home). */
 export type ViewSnapshot =
   | {
@@ -108,6 +115,8 @@ export interface NavigationOptions {
   fovY?: number;
   /** When true, go-to jumps instead of flying (prefers-reduced-motion). */
   reducedMotion?: () => boolean;
+  /** Whether a target exists at the current cosmic time (default: always). */
+  exists?: (id: string) => boolean;
 }
 
 export class Navigation {
@@ -135,6 +144,8 @@ export class Navigation {
   private readonly prev: Pose;
   private readonly fovY: number;
   private readonly reducedMotion: () => boolean;
+  private readonly exists: (id: string) => boolean;
+  private region: { saved: ViewSnapshot; zoom: number } | null = null;
   private readonly targetPos = new Map<string, Vec3d>();
 
   constructor(
@@ -144,6 +155,7 @@ export class Navigation {
   ) {
     this.fovY = opts.fovY ?? (55 * Math.PI) / 180;
     this.reducedMotion = opts.reducedMotion ?? (() => false);
+    this.exists = opts.exists ?? (() => true);
     for (const t of targets) {
       if (graph.has(t.frame)) this.targets.set(t.id, { t, frame: graph.get(t.frame) });
     }
@@ -180,6 +192,42 @@ export class Navigation {
     if (this.mode === 'flight' && this.flight?.then.kind === 'orbit')
       return this.flight.then.targetId;
     return this.mode === 'orbit' ? this.orbit.targetId : null;
+  }
+
+  /** Target the user means to look at, even while standing in for it. */
+  get intendedId(): string | null {
+    const saved = this.region?.saved;
+    if (saved) return saved.kind === 'orbit' ? saved.targetId : null;
+    return this.focusId;
+  }
+
+  get inRegionView(): boolean {
+    return this.region !== null;
+  }
+
+  /** The view to share: a frame, a distance from its origin and two angles. */
+  sharedView(): { frame: string; distance: number; yaw: number; pitch: number } | null {
+    let v = this.region ? this.region.saved : this.flight ? this.flight.then : this.snapshot();
+    if (v.kind === 'orbit' && v.point.length() === 0) {
+      return { frame: v.frame.id, distance: v.distance, yaw: v.yaw, pitch: v.pitch };
+    }
+    // flying or orbiting empty space: same place, turned towards the frame origin
+    if (v.kind === 'orbit') v = { kind: 'fly', pose: this.pose.clone() };
+    const p = v.pose.position;
+    const distance = p.length();
+    if (!(distance > 0)) return null;
+    return {
+      frame: v.pose.frame.id,
+      distance,
+      ...yawPitchFromForward(p.clone().scale(-1 / distance)),
+    };
+  }
+
+  /** Slow cinematic turn around the current target; does nothing while flying. */
+  drift(radians: number): void {
+    if (this.mode !== 'orbit' || this.reducedMotion()) return;
+    this.orbit.yaw += radians;
+    this.orbit.goalYaw += radians;
   }
 
   /** Flight progress 0…1 (0 when not flying). */
@@ -230,8 +278,45 @@ export class Navigation {
     };
   }
 
+  /**
+   * Enter, follow or leave the region view. Entering remembers the current view;
+   * leaving (null) flies back to it.
+   */
+  setRegion(view: RegionView | null): void {
+    if (!view) {
+      const r = this.region;
+      if (!r) return;
+      this.region = null;
+      this.startFlight(r.saved);
+      return;
+    }
+    if (!this.region) {
+      const saved = this.flight ? this.flight.then : this.snapshot();
+      this.flight = null;
+      this.region = { saved, zoom: 1 };
+    }
+    if (this.mode !== 'orbit' || this.orbit.frame !== view.frame || this.orbit.targetId) {
+      // start from where the camera is, so the move out is continuous
+      const here = this.pose.clone();
+      convertPose(this.graph, here, view.frame);
+      const distance = Math.max(here.position.length(), MIN_DISTANCE);
+      this.applySnapshot({
+        kind: 'orbit',
+        frame: view.frame,
+        point: new Vec3d(),
+        distance,
+        ...yawPitchFromForward(forwardOf(here.orientation)),
+        minDistance: MIN_DISTANCE,
+        targetId: null,
+      });
+      this.startBlend(0.6);
+    }
+    this.orbit.goalLogDistance = Math.log(view.distance * this.region.zoom);
+  }
+
   /** Orbit a point of `frame` instantly (presets, initial view). */
   setOrbit(frame: Frame, distance: number, yaw: number, pitch: number, point = new Vec3d()): void {
+    this.region = null;
     this.applySnapshot(this.orbitView(frame, distance, yaw, pitch, point));
     this.flight = null;
     this.blend = null;
@@ -241,8 +326,9 @@ export class Navigation {
   /** Start a go-to flight to a target. Returns false for unknown targets. */
   flyTo(id: string): boolean {
     const r = this.targets.get(id);
-    if (!r) return false;
+    if (!r || !this.exists(id)) return false;
     this.pushHistory();
+    this.region = null;
     this.startFlight({
       kind: 'orbit',
       frame: r.frame,
@@ -260,6 +346,7 @@ export class Navigation {
   back(): boolean {
     const v = this.history.pop();
     if (!v) return false;
+    this.region = null;
     this.startFlight(v);
     return true;
   }
@@ -267,10 +354,12 @@ export class Navigation {
   /** Fly to a stored view (e.g. home) without touching the history order. */
   flyToView(v: ViewSnapshot): void {
     this.pushHistory();
+    this.region = null;
     this.startFlight(v);
   }
 
   toggleFly(): void {
+    if (this.region) return;
     if (this.mode === 'flight') this.interrupt();
     if (this.mode === 'fly') {
       // orbit the point in front of the camera
@@ -301,7 +390,11 @@ export class Navigation {
 
     const moving = input.moveX !== 0 || input.moveY !== 0 || input.moveZ !== 0;
     if (this.mode === 'flight' && input.active) this.interrupt();
-    if (moving && this.mode === 'orbit') {
+    if (this.region && input.zoom !== 0) {
+      this.region.zoom = clamp(this.region.zoom * Math.exp(-input.zoom * ZOOM_STEP), 0.05, 4);
+      input = { ...input, zoom: 0 };
+    }
+    if (moving && this.mode === 'orbit' && !this.region) {
       this.mode = 'fly';
       this.flyVel.set(0, 0, 0);
     }
@@ -439,6 +532,13 @@ export class Navigation {
       c1 = end.pose.position.clone().add(f1.clone().scale(d1));
     }
 
+    const lit =
+      end.kind === 'orbit' && !f1 ? this.targets.get(end.targetId ?? '')?.t.litFrom : null;
+    if (lit && this.graph.has(lit)) {
+      // look from the sunward side, turned a little so the night edge shows
+      const away = c1.clone().sub(this.graph.transformPoint(new Vec3d(), this.graph.get(lit), B));
+      if (normalize(away)) f1 = Mat3d.fromAxisAngle(0, 1, 0, 0.6).applyTo(away);
+    }
     const c1A = this.graph.transformPoint(c1, B, A);
     const D = c1A.clone().sub(c0);
     const length = D.length();
@@ -646,6 +746,7 @@ export class Navigation {
     let best: { id: string; label: string; distance: number } | null = null;
     let ref = Infinity;
     for (const [id, r] of this.targets) {
+      if (!this.exists(id)) continue;
       const p = this.graph.transformPoint(new Vec3d(), r.frame, this.pose.frame);
       this.targetPos.set(id, p);
       const d = p.distanceTo(this.pose.position);
@@ -664,6 +765,7 @@ export class Navigation {
   private referenceDistanceAt(pose: Pose): number {
     let ref = Infinity;
     for (const r of this.targets.values()) {
+      if (!this.exists(r.t.id)) continue;
       const p = this.graph.transformPoint(new Vec3d(), r.frame, pose.frame);
       ref = Math.min(ref, surfaceDistance(r.t, p.distanceTo(pose.position)));
     }
@@ -673,7 +775,7 @@ export class Navigation {
   /** Push the camera out of any solid body it got into. */
   private keepOutOfSurfaces(): void {
     for (const r of this.targets.values()) {
-      if (!r.t.solid) continue;
+      if (!r.t.solid || !this.exists(r.t.id)) continue;
       const p = this.graph.transformPoint(new Vec3d(), r.frame, this.pose.frame);
       const rel = this.pose.position.clone().sub(p);
       const d = rel.length();

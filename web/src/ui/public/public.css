@@ -1,0 +1,146 @@
+.landing {
+  width: min(460px, calc(100vw - 32px));
+  padding: var(--sp-6);
+  text-align: center;
+  font-family: var(--font-display);
+  color: var(--c-text);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line-strong);
+  backdrop-filter: blur(var(--blur));
+}
+
+.landing::backdrop {
+  background: color-mix(in srgb, var(--c-void) 10%, transparent);
+}
+
+.landing h1 {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-xl);
+}
+
+.landing p {
+  color: var(--c-text2);
+}
+
+.landing .pub-btn {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-3);
+}
+
+.landing ul {
+  margin: var(--sp-5) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--c-text3);
+}
+
+.pub-btn {
+  min-height: 36px;
+  padding: 0 var(--sp-4);
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line-strong);
+  cursor: pointer;
+}
+
+.pub-btn:hover,
+.pub-btn[aria-pressed='true'],
+.pub-btn.is-primary {
+  border-color: var(--c-signal);
+}
+
+.pub-controls {
+  position: absolute;
+  right: var(--sp-gutter);
+  bottom: 176px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  pointer-events: auto;
+}
+
+.pub-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--c-text2);
+}
+
+.pub-hint {
+  max-width: 260px;
+  padding: var(--sp-3);
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--c-text2);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+}
+
+.pub-hint p {
+  margin: 0 0 var(--sp-2);
+}
+
+/* stays visible (and clickable) even when the rest of the interface auto-hides */
+.tour-bar {
+  position: absolute;
+  top: var(--sp-gutter);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: calc(100vw - 32px);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.tour-bar p {
+  margin: 0;
+}
+
+.tour-bar span {
+  font-size: var(--fs-xs);
+  color: var(--c-text3);
+}
+
+@media (max-width: 760px) {
+  .pub-controls {
+    bottom: 160px;
+  }
+
+  .tour-bar {
+    top: 68px;
+  }
+}
+
+/* phone: below the readouts, not over them */
+@media (max-width: 640px) {
+  .tour-bar {
+    top: 290px;
+  }
+}
+
+/* opening screen: the galaxy is the picture, so the instruments step aside */
+.shell:has(.landing[open]) .shell-chrome {
+  opacity: 0;
+}
+
+@media (min-width: 900px) {
+  .landing {
+    margin-left: 6vw;
+  }
+}
+
+@media (max-width: 899px) {
+  .landing {
+    margin-bottom: 24px;
+  }
+}

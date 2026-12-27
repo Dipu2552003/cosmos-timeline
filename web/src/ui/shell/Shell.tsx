@@ -18,6 +18,12 @@ import type { QualityMode } from '@/engine/quality';
 import { cosmicTimeParts, sci } from '../format';
 import './shell.css';
 import { Timeline } from '../timeline/Timeline';
+import { EraCaption } from '../caption/EraCaption';
+import { Landing } from '../public/Landing';
+import { PublicControls } from '../public/PublicControls';
+import { decodeShare } from '@/share/share';
+import { VoyageHud } from '@/voyage/VoyageHud';
+import { SolarClock } from '@/solar/SolarClock';
 import { SearchPalette } from '../search/SearchPalette';
 import { InfoPanel } from '../panel/InfoPanel';
 import { ShortcutsHelp } from '../help/ShortcutsHelp';
@@ -76,7 +82,25 @@ function writeQuality(q: QualityMode): void {
 }
 
 export function Shell({ store }: { store: AppStore }) {
+  // a plain visit shows the landing page; share links and test views skip it
+  const [landing, setLanding] = useState(() => !location.hash && !location.search);
+  useEffect(() => store.getState().setDrift(landing), [store, landing]);
+  // ?record: the journey alone, without controls, for screen recording
+  const [record] = useState(() => new URLSearchParams(location.search).has('record'));
+  useEffect(() => {
+    if (!record) return;
+    // a moment for the engine to start and for the recorder to be ready
+    const timer = setTimeout(() => store.getState().startTour(), 2000);
+    return () => clearTimeout(timer);
+  }, [store, record]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const voyage = useStore(store, (s) => s.voyage);
+  // ?voyage opens straight into the ship
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('voyage')) return;
+    const timer = setTimeout(() => store.getState().startVoyage());
+    return () => clearTimeout(timer);
+  }, [store]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [cinema, setCinema] = useState(false);
   const [autoHide, setAutoHide] = useState(readAutoHide);
@@ -91,9 +115,9 @@ export function Shell({ store }: { store: AppStore }) {
 
   // Idle auto-hide: never while a dialog is open or the pointer rests on the UI.
   const idle = useIdle(IDLE_MS, autoHide && !cinema, () => {
-    if (searchOpen || helpOpen) return true;
+    if (searchOpen || helpOpen || landing || store.getState().tourChapter !== null) return true;
     return !!chromeRef.current?.querySelector(
-      '.shell-top:hover, .shell-telemetry:hover, .ip:hover, .shell-timeline:hover',
+      '.shell-top:hover, .shell-telemetry:hover, .ip:hover, .shell-timeline:hover, .pub-controls:hover, .tour-bar:hover',
     );
   });
 
@@ -105,10 +129,38 @@ export function Shell({ store }: { store: AppStore }) {
     return () => root.classList.remove('hide-cursor', 'is-cinema-root');
   }, [idle, cinema]);
 
+  // open a share link: time first, then the place
+  useEffect(() => {
+    const open = () => {
+      const shared = decodeShare(location.hash);
+      if (!shared) return;
+      const s = store.getState();
+      if (shared.years === null) s.setTime(s.timeMax);
+      else s.setTimeYears(shared.years);
+      if (shared.view) s.sendNav({ type: 'view', ...shared.view });
+    };
+    // after the engine (created in the parent's effect) is listening
+    const timer = setTimeout(open);
+    window.addEventListener('hashchange', open);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('hashchange', open);
+    };
+  }, [store]);
+
   // global shortcuts (definitions in ../shortcuts.ts)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return; // handled by a focused component (palette, dialog)
+      if (e.key === 'Escape' && store.getState().tourChapter !== null) {
+        store.getState().stopTour();
+        return;
+      }
+      if (landing) return;
+      if (e.key === 'Escape' && store.getState().voyage) {
+        store.getState().stopVoyage();
+        return;
+      }
       const action = matchShortcut({
         key: e.key,
         ctrlKey: e.ctrlKey,
@@ -164,10 +216,12 @@ export function Shell({ store }: { store: AppStore }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, helpOpen, cinema, store]);
+  }, [searchOpen, helpOpen, cinema, landing, store]);
 
   return (
-    <div className={`shell${idle ? ' is-idle' : ''}${cinema ? ' is-cinema' : ''}`}>
+    <div
+      className={`shell${idle && !record ? ' is-idle' : ''}${cinema ? ' is-cinema' : ''}${record ? ' is-record' : ''}${voyage ? ' is-voyage' : ''}`}
+    >
       <div ref={chromeRef} className="shell-chrome" inert={cinema}>
         <ShellFrame />
         <TopBar
@@ -177,6 +231,8 @@ export function Shell({ store }: { store: AppStore }) {
         />
         <TelemetryColumn store={store} />
         <InfoPanel store={store} />
+        <EraCaption store={store} />
+        <PublicControls store={store} />
         <div className="shell-timeline">
           <Timeline store={store} />
         </div>
@@ -185,6 +241,21 @@ export function Shell({ store }: { store: AppStore }) {
         <p className="shell-cinema-hint" role="status">
           Cinema mode · press <kbd>C</kbd> or <kbd>Esc</kbd> to show the interface
         </p>
+      )}
+      {voyage && <VoyageHud store={store} />}
+      <SolarClock store={store} />
+      {landing && (
+        <Landing
+          onVoyage={() => {
+            setLanding(false);
+            store.getState().startVoyage();
+          }}
+          onJourney={() => {
+            setLanding(false);
+            store.getState().startTour();
+          }}
+          onExplore={() => setLanding(false)}
+        />
       )}
       {searchOpen && <SearchPalette store={store} onClose={() => setSearchOpen(false)} />}
       {helpOpen && (

@@ -1,3 +1,5 @@
+import { referenceCosmology } from '@/core/cosmology';
+import { eraState } from '@/core/era';
 import { describe, expect, it, vi } from 'vitest';
 import { Object3D } from 'three';
 import { CosmicTime } from '@/core/time';
@@ -11,6 +13,7 @@ function ctx(g: FrameGraph, timeYears: number, distance = 1, mpu = 1): LayerCont
   return {
     time: CosmicTime.fromSinceEpoch(0, 1),
     timeYears,
+    era: eraState(referenceCosmology, 1e17),
     scaleFactor: 1,
     dt: 0,
     wallSeconds: 0,

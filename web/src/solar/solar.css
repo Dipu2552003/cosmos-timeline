@@ -1,0 +1,48 @@
+.solar-clock {
+  position: absolute;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sp-1);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--sp-gutter));
+  pointer-events: auto;
+}
+
+.solar-clock input,
+.solar-clock select,
+.solar-clock button {
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+}
+
+.solar-clock small {
+  width: 100%;
+  text-align: center;
+}
+
+.shell.is-record .solar-clock,
+.shell.is-cinema .solar-clock,
+.shell:has(.landing[open]) .solar-clock {
+  display: none;
+}
+
+/* narrow windows: keep clear of the readout column on the left */
+@media (max-width: 1000px) and (min-width: 641px) {
+  .solar-clock {
+    left: auto;
+    right: var(--sp-gutter);
+    transform: none;
+  }
+}
+
+/* phones: below the readouts */
+@media (max-width: 640px) {
+  .solar-clock {
+    top: 286px;
+  }
+}

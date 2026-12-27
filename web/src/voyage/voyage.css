@@ -1,0 +1,186 @@
+/* Voyage instruments. Tokens only. */
+.shell.is-voyage .shell-chrome,
+.shell.is-voyage .shell-chrome * {
+  visibility: hidden;
+}
+
+.voy {
+  position: absolute;
+  inset: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-xs);
+  color: var(--c-text2);
+}
+
+/* the wrapper must not swallow drags meant for the view */
+.shell aside.voy {
+  pointer-events: none;
+}
+
+.voy button {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.voy button:hover,
+.voy button[aria-pressed='true'] {
+  border-color: var(--c-signal);
+}
+
+.voy p {
+  margin: 0;
+}
+
+.voy-status {
+  position: absolute;
+  top: var(--sp-gutter);
+  left: var(--sp-gutter);
+}
+
+.voy-title {
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--c-text);
+}
+
+.voy-side {
+  position: absolute;
+  top: var(--sp-gutter);
+  right: var(--sp-gutter);
+  bottom: var(--sp-gutter);
+  width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.voy-side ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.voy-side li button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 5px var(--sp-2);
+  text-align: left;
+}
+
+.voy-side small {
+  color: var(--c-text3);
+  white-space: nowrap;
+}
+
+.voy-radar {
+  flex: none;
+  align-self: center;
+  width: 150px;
+  height: 150px;
+}
+
+.voy-radar circle,
+.voy-radar path {
+  fill: none;
+  stroke: var(--c-line-strong);
+  stroke-width: 0.7;
+}
+
+.voy-radar .voy-ship {
+  fill: var(--c-text);
+  stroke: none;
+}
+
+.voy-radar .voy-blip {
+  fill: var(--c-text2);
+  stroke: none;
+}
+
+.voy-radar .voy-blip.is-target {
+  fill: var(--c-signal);
+}
+
+.voy-foot {
+  position: absolute;
+  left: var(--sp-gutter);
+  bottom: var(--sp-gutter);
+  max-width: 320px;
+}
+
+.voy-foot b {
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  color: var(--c-text);
+}
+
+.voy-foot button {
+  min-height: 36px;
+  margin-top: var(--sp-2);
+  padding: 0 var(--sp-3);
+}
+
+@media (max-width: 760px) {
+  .voy-side {
+    left: var(--sp-gutter);
+    top: auto;
+    bottom: 150px;
+    width: auto;
+  }
+
+  .voy-radar,
+  .voy-keys {
+    display: none;
+  }
+
+  .voy-side ul {
+    display: flex;
+    gap: var(--sp-1);
+    overflow-x: auto;
+  }
+
+  .voy-side li button {
+    flex-direction: column;
+    gap: 0;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .voy-foot {
+    right: var(--sp-gutter);
+    max-width: none;
+  }
+}
+
+.voy-ships {
+  position: absolute;
+  left: 50%;
+  bottom: var(--sp-gutter);
+  transform: translateX(-50%);
+  display: flex;
+  gap: var(--sp-1);
+  white-space: nowrap;
+}
+
+.voy-ships button {
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+}
+
+@media (max-width: 760px) {
+  .voy-ships {
+    top: 72px;
+    bottom: auto;
+    left: var(--sp-gutter);
+    transform: none;
+  }
+}

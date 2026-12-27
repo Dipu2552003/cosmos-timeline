@@ -6,6 +6,7 @@
  * (with partial-data placeholders for expected but missing facts) and error.
  */
 
+import { existsAt } from '@/content/lifetimes';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { useStore } from 'zustand';
@@ -38,7 +39,9 @@ export function InfoPanelView({
   onClose,
   headingRef,
   onFlyTo,
+  flyNote,
 }: {
+  flyNote?: string | undefined;
   state: PanelState;
   timeNote?: string | undefined;
   onClose: () => void;
@@ -93,6 +96,7 @@ export function InfoPanelView({
           headingRef={headingRef}
           timeNote={timeNote}
           onFlyTo={onFlyTo}
+          flyNote={flyNote}
         />
       )}
     </aside>
@@ -105,7 +109,9 @@ function ReadyBody({
   headingRef,
   timeNote,
   onFlyTo,
+  flyNote,
 }: {
+  flyNote?: string | undefined;
   info: ObjectInfo;
   headingId: string;
   headingRef?: RefObject<HTMLHeadingElement | null> | undefined;
@@ -186,7 +192,7 @@ function ReadyBody({
         </button>
         {!onFlyTo && (
           <span id={`${headingId}-fly`} className="ip-muted">
-            No position yet: arrives with the catalogues (Phase 8)
+            {flyNote ?? 'No position yet: arrives with the catalogues (Phase 8)'}
           </span>
         )}
       </div>
@@ -228,6 +234,7 @@ export function InfoPanel({ store }: { store: AppStore }) {
   const time = useDisplayTime(store, 4);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const canFly = useStore(store, (s) => (id ? s.navTargets.includes(id) : false));
+  const formed = !id || existsAt(id, time.years, store.getState().cosmology.ageYears);
 
   // move focus to the panel heading when a new object becomes ready (screen readers)
   const readyId = state?.status === 'ready' ? state.info.id : null;
@@ -254,7 +261,10 @@ export function InfoPanel({ store }: { store: AppStore }) {
       timeNote={timeNote}
       onClose={() => store.getState().select(null)}
       headingRef={headingRef}
-      onFlyTo={canFly && id ? () => store.getState().sendNav({ type: 'flyTo', id }) : undefined}
+      onFlyTo={
+        canFly && id && formed ? () => store.getState().sendNav({ type: 'flyTo', id }) : undefined
+      }
+      flyNote={formed ? undefined : 'Not formed yet at this point in time'}
     />
   );
 }

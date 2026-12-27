@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Mat3d, Similarity, Vec3d } from '@/core/math64';
+import { CosmicTime } from '@/core/time';
 import { FrameGraph } from '@/frames/FrameGraph';
 import { Navigation, FLY_SPEED } from './Navigation';
 import { emptyInput, type NavInput, type NavTarget } from './types';
@@ -243,5 +244,59 @@ describe('go-to', () => {
 
   it('rejects unknown targets', () => {
     expect(scene().nav.flyTo('nope')).toBe(false);
+  });
+});
+
+describe('place and time (Phase 5.5)', () => {
+  const setup = () => {
+    let born = true;
+    const graph = new FrameGraph({ id: 'universe', label: 'Universe' });
+    graph.add({
+      id: 'thing',
+      label: 'Thing',
+      toParent: new Similarity(Mat3d.identity(), 1, new Vec3d(1e12, 0, 0)),
+    });
+    graph.update({
+      time: CosmicTime.fromSinceBigBang(1, 2),
+      timeYears: 0,
+      scaleFactor: 1,
+    });
+    const nav = new Navigation(
+      graph,
+      [
+        {
+          id: 'thing',
+          label: 'Thing',
+          frame: 'thing',
+          radius: 1e9,
+          solid: true,
+          markerRange: [0, 1],
+        },
+      ],
+      { exists: () => born },
+    );
+    nav.setOrbit(graph.get('thing'), 1e10, 0.4, 0.2);
+    const run = (seconds: number) => {
+      for (let i = 0; i < seconds * 60; i++) nav.update(1 / 60, emptyInput());
+    };
+    return { graph, nav, run, setBorn: (b: boolean) => (born = b) };
+  };
+
+  it('stands back while the target does not exist and returns afterwards', () => {
+    const { graph, nav, run, setBorn } = setup();
+    setBorn(false);
+    expect(nav.flyTo('thing')).toBe(false);
+    for (let i = 0; i < 300; i++) {
+      nav.setRegion({ frame: graph.root, distance: 5e13 });
+      nav.update(1 / 60, emptyInput());
+    }
+    expect(nav.inRegionView).toBe(true);
+    expect(nav.intendedId).toBe('thing');
+    expect(nav.pose.position.length()).toBeCloseTo(5e13, -10);
+    setBorn(true);
+    nav.setRegion(null);
+    run(8);
+    expect(nav.focusId).toBe('thing');
+    expect(nav.range.distance).toBeCloseTo(1e10, -5);
   });
 });

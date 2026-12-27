@@ -1,0 +1,40 @@
+.era-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 170px;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 32px));
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--c-text2);
+  text-shadow:
+    0 0 6px var(--c-void),
+    0 0 2px var(--c-void);
+  background: color-mix(in srgb, var(--c-void) 72%, transparent);
+  padding: 8px 12px;
+}
+
+.era-caption p {
+  margin: 0;
+}
+
+.era-caption-title {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  font-size: var(--fs-md);
+  color: var(--c-text);
+}
+
+.era-caption .era-caption-notice {
+  margin-top: 6px;
+  color: var(--c-signal);
+}
+
+/* clear the visitor buttons, which sit at the bottom right */
+@media (max-width: 960px) {
+  .era-caption {
+    bottom: 220px;
+  }
+}

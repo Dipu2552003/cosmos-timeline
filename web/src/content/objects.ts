@@ -8,6 +8,7 @@
  */
 
 import type { Provenance } from '@/layers/Layer';
+import { SOLAR_BODIES } from '@/solar/bodiesData';
 
 export type ObjectKind = 'galaxy' | 'star' | 'planet' | 'nebula' | 'cluster' | 'structure';
 
@@ -143,28 +144,6 @@ export const SAMPLE_OBJECTS: readonly ObjectInfo[] = [
     summary: 'A red supergiant in Orion, expected to end as a supernova.',
   }),
   sample({
-    id: 'earth',
-    name: 'Earth',
-    aliases: ['Terra'],
-    kind: 'planet',
-    typeLabel: 'Terrestrial planet',
-    facts: [
-      { label: 'Mean radius', value: '6,371 km' },
-      { label: 'Orbit', value: '1 AU · 365.25 days' },
-    ],
-  }),
-  sample({
-    id: 'jupiter',
-    name: 'Jupiter',
-    aliases: [],
-    kind: 'planet',
-    typeLabel: 'Gas giant',
-    facts: [
-      { label: 'Mean radius', value: '≈ 69,900 km' },
-      { label: 'Orbit', value: '≈ 5.2 AU · 11.9 yr' },
-    ],
-  }),
-  sample({
     id: 'm42',
     name: 'Orion Nebula',
     aliases: ['M42', 'NGC 1976'],
@@ -205,4 +184,15 @@ export const SAMPLE_OBJECTS: readonly ObjectInfo[] = [
     summary:
       'The supercluster that contains the Milky Way, defined by galaxy flows (Tully et al. 2014).',
   }),
+  ...SOLAR_BODIES.map((b) =>
+    sample({
+      id: b.id,
+      name: b.name,
+      aliases: b.id === 'earth' ? ['Terra'] : b.id === 'moon' ? ['Luna'] : [],
+      kind: 'planet',
+      typeLabel: b.typeLabel,
+      facts: b.facts.map(([label, value]) => ({ label, value })),
+      summary: b.summary,
+    }),
+  ),
 ];

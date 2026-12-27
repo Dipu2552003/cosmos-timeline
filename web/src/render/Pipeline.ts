@@ -106,6 +106,7 @@ export class RenderPipeline {
   private readonly target: WebGLRenderTarget;
   private readonly bloom: UnrealBloomPass;
   private readonly output: OutputPass;
+  private overlay: RenderPass | null = null;
   private quality: QualitySettings | null = null;
   readonly toggles: PipelineToggles = { bloom: true, toneMapping: true };
 
@@ -135,6 +136,17 @@ export class RenderPipeline {
     this.output = new OutputPass();
     addDither(this.output);
     this.composer.addPass(this.output);
+  }
+
+  /** A second scene drawn over the first, on its own depth (the ship). */
+  setOverlay(scene: Scene | null, camera?: PerspectiveCamera): void {
+    if (scene && camera && !this.overlay) {
+      this.overlay = new RenderPass(scene, camera);
+      this.overlay.clear = false;
+      this.overlay.clearDepth = true;
+      this.composer.insertPass(this.overlay, 1);
+    }
+    if (this.overlay) this.overlay.enabled = scene !== null;
   }
 
   setSize(width: number, height: number): void {

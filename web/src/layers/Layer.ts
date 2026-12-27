@@ -6,6 +6,7 @@
  */
 
 import type { Object3D } from 'three';
+import type { EraState } from '@/core/era';
 import type { Frame, FrameContext } from '@/frames/FrameGraph';
 import type { QualitySettings } from '@/engine/quality';
 
@@ -21,6 +22,8 @@ export const PROVENANCE_LABEL: Record<Provenance, string> = {
 };
 
 export interface LayerContext extends FrameContext {
+  /** Era weights at the current cosmic time (Phase 5). */
+  era: EraState;
   /** Real seconds since the previous rendered frame. */
   dt: number;
   /** Real seconds since engine start — for purely decorative animation only. */

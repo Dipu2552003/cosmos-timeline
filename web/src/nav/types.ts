@@ -15,6 +15,8 @@ export interface NavTarget {
   solid: boolean;
   /** Arrival distance for go-to; default frames the object at ~1/3 of the view height. */
   viewDistance?: number;
+  /** Frame of the light source: go-to then arrives on the day side. */
+  litFrom?: string;
   /** Camera distance range (metres) in which the marker is shown. */
   markerRange: readonly [number, number];
 }
@@ -56,4 +58,8 @@ export type NavMode = 'orbit' | 'fly' | 'flight';
 
 /** Requests from the UI (search, info panel, shortcuts). */
 export type NavCommand =
-  { type: 'flyTo'; id: string } | { type: 'back' } | { type: 'home' } | { type: 'toggleFly' };
+  | { type: 'flyTo'; id: string }
+  | { type: 'view'; frame: string; distance: number; yaw: number; pitch: number }
+  | { type: 'back' }
+  | { type: 'home' }
+  | { type: 'toggleFly' };

@@ -434,3 +434,10 @@
     display: none;
   }
 }
+
+/* phone: segment names don't fit, so neither do their scale tags */
+@container tl (max-width: 560px) {
+  .tl-seg em {
+    display: none;
+  }
+}

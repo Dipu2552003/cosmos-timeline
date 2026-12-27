@@ -24,6 +24,8 @@ export interface PreviewContext {
   track: Track;
   /** Objects the camera can fly to (empty in previews without a 3D view). */
   navTargets?: readonly string[];
+  /** Whether an object exists at the current cosmic time (default: yes). */
+  formed?: (id: string) => boolean;
 }
 
 export function SearchPreview({
@@ -53,6 +55,7 @@ export function SearchPreview({
         <ObjectPreview
           obj={ctx.objects.find((o) => o.id === entry.id)}
           canFly={!!ctx.navTargets?.includes(entry.id)}
+          formed={ctx.formed?.(entry.id) ?? true}
         />
       )}
     </section>
@@ -134,7 +137,15 @@ function EpochPreview({ epoch, ctx }: { epoch: Epoch | undefined; ctx: PreviewCo
   );
 }
 
-function ObjectPreview({ obj, canFly }: { obj: ObjectInfo | undefined; canFly: boolean }) {
+function ObjectPreview({
+  obj,
+  canFly,
+  formed,
+}: {
+  obj: ObjectInfo | undefined;
+  canFly: boolean;
+  formed: boolean;
+}) {
   if (!obj) return null;
   return (
     <>
@@ -161,9 +172,11 @@ function ObjectPreview({ obj, canFly }: { obj: ObjectInfo | undefined; canFly: b
       <p className="spv-note">{obj.sources.join(' · ')}</p>
       <p className="spv-action">
         <kbd>↵</kbd>{' '}
-        {canFly
-          ? 'Fly there and show details'
-          : 'Show details · no position yet (catalogues, Phase 8)'}
+        {!formed
+          ? 'Show details · not formed yet at this point in time'
+          : canFly
+            ? 'Fly there and show details'
+            : 'Show details · no position yet (catalogues, Phase 8)'}
       </p>
     </>
   );

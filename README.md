@@ -5,8 +5,8 @@ fly through space, scrub through cosmic time, and explore real and modelled stru
 from the cosmic web down to planets, with every visual labelled as observed, simulated,
 modelled, procedural or artistic.
 
-**Status:** Phase 1 (Foundation) complete. See [docs/PROJECT.md](docs/PROJECT.md) for the
-architecture, roadmap, decisions and progress, and [docs/SCIENCE_NOTES.md](docs/SCIENCE_NOTES.md)
+**Status:** Phases 1–5 complete; public preview built, not yet published. See [docs/PROJECT.md](docs/PROJECT.md) for the plan,
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, and [docs/SCIENCE_NOTES.md](docs/SCIENCE_NOTES.md)
 for the models and their limits.
 
 ## Layout
@@ -15,7 +15,7 @@ for the models and their limits.
 |---|---|
 | `web/` | The app: TypeScript, Vite, Three.js engine, React UI |
 | `pipeline/` | Offline Python data pipeline (from Phase 8) |
-| `docs/` | Project document, science notes, data sources |
+| `docs/` | Plan, architecture, history, Voyage design, science notes |
 
 ## Run
 

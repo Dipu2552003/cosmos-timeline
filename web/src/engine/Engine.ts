@@ -23,6 +23,13 @@ import {
   WebGLRenderer,
 } from 'three';
 import { Similarity, Vec3d } from '@/core/math64';
+import { eraState } from '@/core/era';
+import { CosmicTime } from '@/core/time';
+import { TOUR, tourAt } from '@/tour/tour';
+import type { NavInput } from '@/nav/types';
+import { ShipView } from '@/voyage/ship';
+import { bornYears, existsAt } from '@/content/lifetimes';
+import { KILOPARSEC, MEGAPARSEC } from '@/core/units';
 import type { Frame, FrameContext, FrameGraph } from '@/frames/FrameGraph';
 import { CameraSpace } from '@/frames/CameraSpace';
 import { measurePrecision } from '@/frames/precision';
@@ -67,6 +74,10 @@ export class EngineInitError extends Error {}
 const STATS_INTERVAL = 0.25; // seconds
 const MAX_DT = 0.1; // seconds; clamps simulation steps after tab switches / hitches
 const FOV_DEG = 55;
+/** Camera distance of the region view before the Milky Way exists, comoving Mpc. */
+const REGION_COMOVING_MPC = 420;
+/** …and once it does (its own size no longer follows the expansion). */
+const REGION_GALAXY = 48 * KILOPARSEC;
 const smoothstep = (e0: number, e1: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
@@ -85,6 +96,9 @@ export class Engine {
   private readonly markers: MarkerOverlay | null;
   private readonly markerStates: MarkerState[] = [];
   private seenJumps = 0;
+  private ship: ShipView | null = null;
+  private contactClock = 0;
+  private tour: { elapsed: number; chapter: number; time: CosmicTime | null } | null = null;
   private readonly registry = new LayerRegistry();
   private readonly cameraSpace = new CameraSpace();
   private readonly groups = new Map<Frame, Group>();
@@ -154,6 +168,7 @@ export class Engine {
       time: store.getState().time,
       timeYears: 0,
       scaleFactor: 1,
+      era: eraState(store.getState().cosmology, store.getState().time.sinceBigBangS),
       dt: 0,
       wallSeconds: 0,
       cameraFrame: graph.root,
@@ -176,6 +191,10 @@ export class Engine {
     this.nav = new Navigation(graph, def.targets ?? [], {
       fovY: (FOV_DEG * Math.PI) / 180,
       reducedMotion: () => !!reduced?.matches,
+      exists: (id) => {
+        const s = store.getState();
+        return existsAt(id, s.time.years, s.cosmology.ageYears);
+      },
     });
     this.input.attach(canvas);
     this.cleanups.push(() => this.input.detach());
@@ -191,6 +210,8 @@ export class Engine {
     for (const t of targets) this.markerStates.push({ id: t.id, x: 0, y: 0, opacity: 0 });
     this.cleanups.push(() => this.markers?.dispose());
     this.applyPreset(def.initialPreset);
+    store.getState().setCaptureView(() => this.nav.sharedView());
+    this.cleanups.push(() => store.getState().setCaptureView(null));
 
     this.cleanups.push(
       store.subscribe((s, prev) => {
@@ -220,10 +241,12 @@ export class Engine {
         return this.pipeline.depthMode;
       };
       g.__uttNav = this.nav; // measurement scripts (Phase 4 review)
+      g.__uttStore = store;
       g.__uttCamera = this.camera;
       this.cleanups.push(() => {
         delete g.__uttRenderFrame;
         delete g.__uttNav;
+        delete g.__uttStore;
         delete g.__uttCamera;
       });
     }
@@ -288,6 +311,14 @@ export class Engine {
     switch (cmd.type) {
       case 'flyTo':
         this.nav.flyTo(cmd.id);
+        break;
+      case 'view':
+        if (this.def.graph.has(cmd.frame)) {
+          const frame = this.def.graph.get(cmd.frame);
+          if (this.def.graph.isMetric(frame)) {
+            this.nav.setOrbit(frame, cmd.distance, cmd.yaw, cmd.pitch);
+          }
+        }
         break;
       case 'back':
         this.nav.back();
@@ -366,6 +397,8 @@ export class Engine {
     const graph = this.def.graph;
 
     // 1. time
+    const input = this.input.consume(this.navInput);
+    this.followTour(dt, input.active);
     const state = this.store.getState();
     state.tick(dt);
     const time = this.store.getState().time;
@@ -378,10 +411,16 @@ export class Engine {
     // 2. frames and camera (navigation owns the pose)
     graph.update(frameCtx);
     const nav = this.nav;
-    nav.update(dt, this.input.consume(this.navInput));
+    this.followTime(time.years, frameCtx.scaleFactor);
+    const s = this.store.getState();
+    if (s.drift || s.tourChapter !== null) nav.drift(0.035 * dt);
+    nav.update(dt, input);
     this.camPos.copy(nav.pose.position);
     this.camera.quaternion.copy(nav.pose.orientation);
     this.camera.near = Math.max(1e-6, nav.referenceDistance * 1e-4);
+    // boost travel widens the view
+    const warp = s.voyage ? Math.sin(Math.PI * nav.flightProgress) : 0;
+    this.camera.fov = FOV_DEG + 16 * warp;
     this.camera.updateProjectionMatrix();
     if (nav.jumps !== this.seenJumps) {
       this.seenJumps = nav.jumps;
@@ -410,6 +449,7 @@ export class Engine {
     ctx.time = frameCtx.time;
     ctx.timeYears = frameCtx.timeYears;
     ctx.scaleFactor = frameCtx.scaleFactor;
+    ctx.era = eraState(state.cosmology, time.sinceBigBangS);
     ctx.dt = dt;
     ctx.wallSeconds = (now - this.startTime) / 1000;
     ctx.cameraFrame = nav.pose.frame;
@@ -417,7 +457,103 @@ export class Engine {
     this.updateMarkers();
 
     // 5. render (HDR pipeline: bloom → AgX → sRGB + dither)
+    if (s.voyage) this.flyShip(dt, input, warp);
+    else this.pipeline.setOverlay(null);
     this.pipeline.render();
+  }
+
+  /** Voyage: the ship over the universe, and what is around it. */
+  private flyShip(dt: number, input: NavInput, warp: number): void {
+    const model = this.store.getState().shipModel;
+    this.ship ??= new ShipView(model);
+    this.ship.setModel(model);
+    this.ship.prepare(this.renderer);
+    this.pipeline.setOverlay(this.ship.scene, this.ship.camera);
+    this.ship.setAspect(this.camera.aspect);
+    this.ship.update(dt, {
+      moveX: input.moveX,
+      moveY: input.moveY,
+      moveZ: input.moveZ,
+      boost: input.boost,
+      orientation: this.camera.quaternion,
+      warp,
+    });
+    this.contactClock -= dt;
+    if (this.contactClock > 0) return;
+    this.contactClock = 0.15;
+    this.camQuatInv.copy(this.camera.quaternion).invert();
+    const contacts = this.nav
+      .targetList()
+      .filter((t) => this.def.graph.has(t.frame))
+      .map((t) => {
+        const frame = this.def.graph.get(t.frame);
+        const rel = this.cameraSpace.modelView(frame, this.tmpSim).translation;
+        const distance = rel.length();
+        const v = this.tmpVec.set(rel.x, rel.y, rel.z).applyQuaternion(this.camQuatInv);
+        return { id: t.id, label: t.label, distance, bearing: Math.atan2(v.x, -v.z) };
+      })
+      .sort((a, b) => a.distance - b.distance);
+    this.store.getState().setContacts(contacts);
+  }
+
+  /** Guided journey: drive time and camera; any input of the visitor's ends it. */
+  private followTour(dt: number, userActed: boolean): void {
+    const s = this.store.getState();
+    if (s.tourChapter === null) {
+      this.tour = null;
+      return;
+    }
+    this.tour ??= { elapsed: 0, chapter: -1, time: null };
+    const t = this.tour;
+    // moving the camera or the timeline hands control back
+    if (userActed || s.playing || (t.time && s.time !== t.time)) {
+      s.stopTour();
+      return;
+    }
+    const m = tourAt(t.elapsed, s.timeMax.sinceBigBangS);
+    t.elapsed += dt;
+    s.setTime(m.done ? s.timeMax : CosmicTime.fromSinceBigBang(m.timeS, s.cosmology.ageSeconds));
+    t.time = this.store.getState().time;
+    if (m.done) {
+      s.stopTour();
+      return;
+    }
+    if (m.chapter !== t.chapter) {
+      t.chapter = m.chapter;
+      s.setTourChapter(m.chapter);
+      const camera = TOUR[m.chapter]!.camera;
+      if (camera && 'preset' in camera) this.applyPreset(camera.preset);
+      else if (camera) this.nav.flyTo(camera.flyTo);
+    }
+  }
+
+  /**
+   * Place and time (Phase 5.5): when the thing being looked at does not exist
+   * yet, stand back to the scale where something does, and say so.
+   */
+  private followTime(years: number, scaleFactor: number): void {
+    const graph = this.def.graph;
+    if (!graph.has('galaxy') || !this.def.targets?.length) return;
+    const { cosmology, regionNotice, setRegionNotice } = this.store.getState();
+    const age = cosmology.ageYears;
+    const id = this.nav.intendedId;
+    const found = this.def.targets.find((t) => t.id === id)?.label;
+    const label = id === 'sun' ? 'The Sun' : (found ?? 'The Milky Way');
+    let notice: string | null = null;
+    if (!existsAt('milky-way', years, age)) {
+      this.nav.setRegion({
+        frame: graph.root,
+        distance: REGION_COMOVING_MPC * scaleFactor * MEGAPARSEC,
+      });
+      const typical = years < 5e8 ? ' Shown: a typical patch, not our sky.' : '';
+      notice = `${label} has not formed yet. This is the region that will become the Milky Way.${typical}`;
+    } else if (id && years < bornYears(id, age)) {
+      this.nav.setRegion({ frame: graph.get('galaxy'), distance: REGION_GALAXY });
+      notice = `${label} has not formed yet. This is the Milky Way as it was before.`;
+    } else {
+      this.nav.setRegion(null);
+    }
+    if (notice !== regionNotice) setRegionNotice(notice);
   }
 
   /** Project each target to the screen and fade its marker by distance and apparent size. */
@@ -433,6 +569,8 @@ export class Engine {
       const st = this.markerStates[i]!;
       st.opacity = 0;
       if (!this.def.graph.has(t.frame)) continue;
+      const s = this.store.getState();
+      if (!existsAt(t.id, s.time.years, s.cosmology.ageYears)) continue;
       const rel = this.cameraSpace.modelView(this.def.graph.get(t.frame), this.tmpSim).translation;
       const d = rel.length();
       if (!(d > 0)) continue;
@@ -489,6 +627,9 @@ export class Engine {
       cameraSpeed: this.nav.speed,
       nearestLabel: this.nav.range.label,
       nearestDistance: this.nav.nearest?.distance ?? 0,
+      nearSolar: this.def.graph.has('sun')
+        ? this.cameraSpace.distanceTo(this.def.graph.get('sun'))
+        : null,
       focusId: this.nav.focusId,
       lastReparent: this.nav.lastReparent
         ? `${this.nav.lastReparent.from} → ${this.nav.lastReparent.to}`
@@ -513,6 +654,7 @@ export class Engine {
     cancelAnimationFrame(this.raf);
     for (const c of this.cleanups.splice(0)) c();
     this.registry.dispose();
+    this.ship?.dispose();
     this.pipeline.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

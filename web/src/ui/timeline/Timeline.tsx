@@ -544,6 +544,7 @@ function Controls({
 }) {
   const playing = useStore(store, (s) => s.playing);
   const rate = useStore(store, (s) => s.rate);
+  const journey = useStore(store, (s) => s.journey);
   const act = store.getState();
   const reversed = rate < 0;
   const zoomText =
@@ -575,11 +576,13 @@ function Controls({
         <label className="tl-rate">
           <span className="tl-label">Rate{reversed ? ' · reverse' : ''}</span>
           <select
-            value={nearestRateIndex(rate)}
-            onChange={(e) =>
-              act.setRate((reversed ? -1 : 1) * RATE_PRESETS[Number(e.target.value)]!.value)
-            }
+            value={journey ? 'journey' : nearestRateIndex(rate)}
+            onChange={(e) => {
+              if (e.target.value === 'journey') act.setJourney();
+              else act.setRate((reversed ? -1 : 1) * RATE_PRESETS[Number(e.target.value)]!.value);
+            }}
           >
+            <option value="journey">Full story · 90 s</option>
             {RATE_PRESETS.map((p, i) => (
               <option key={p.label} value={i}>
                 {p.label}

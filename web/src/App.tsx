@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { CosmicTime } from '@/core/time';
 import { Engine } from '@/engine/Engine';
 import { buildPrecisionLab, PRECISION_LAB_PRESETS } from '@/scenes/precisionLab';
@@ -8,9 +8,17 @@ import { createAppStore, type AppStore } from '@/state/store';
 import { DevHud } from '@/ui/DevHud';
 import { Shell } from '@/ui/shell/Shell';
 import { buildBoardData, type BoardData } from '@/design/boards/boardData';
-import { BoardAtlas } from '@/design/boards/BoardAtlas';
-import { BoardTelemetry } from '@/design/boards/BoardTelemetry';
-import { Gallery } from '@/design/gallery/Gallery';
+
+// review-only views load on demand, so visitors don't download them
+const BoardAtlas = lazy(() =>
+  import('@/design/boards/BoardAtlas').then((m) => ({ default: m.BoardAtlas })),
+);
+const BoardTelemetry = lazy(() =>
+  import('@/design/boards/BoardTelemetry').then((m) => ({ default: m.BoardTelemetry })),
+);
+const Gallery = lazy(() =>
+  import('@/design/gallery/Gallery').then((m) => ({ default: m.Gallery })),
+);
 
 /** `main` = product UI; `dev` = Phase 1 diagnostics; `depth` = Phase 3 depth/shader sweep; `gallery` = Phase 2 component review; boards = archived Phase 2.1 style boards. */
 type View = 'main' | 'dev' | 'depth' | 'gallery' | 'board-a' | 'board-b';
@@ -57,7 +65,7 @@ function useDevToggle(enabled: boolean): boolean {
 export function App() {
   const [view] = useState(readView);
   // the gallery renders real components with isolated stores and needs no 3D engine
-  return view === 'gallery' ? <Gallery /> : <MainApp view={view} />;
+  return <Suspense>{view === 'gallery' ? <Gallery /> : <MainApp view={view} />}</Suspense>;
 }
 
 function MainApp({ view }: { view: Exclude<View, 'gallery'> }) {

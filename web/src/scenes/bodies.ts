@@ -6,6 +6,7 @@
 
 import {
   BufferGeometry,
+  type Color,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -20,6 +21,8 @@ import type { Layer, Provenance } from '@/layers/Layer';
 import { blackbodyColor, blackbodyColorFast } from '@/physics/stars';
 import { createStarMaterial, createStarSurfaceMaterial } from '@/render/StarMaterial';
 import { generateGalaxyStars, type GalaxyOptions } from './galaxy/proceduralGalaxy';
+import { applyDust, glowSprites, nebulaSprites, type Sprites } from './galaxy/structure';
+import { createSpriteMaterial } from '@/render/SpriteMaterial';
 
 /**
  * Exposure: the procedural galaxy has ~3·10⁵ stars instead of ~10¹¹, so each
@@ -45,6 +48,15 @@ export function smoothstep(e0: number, e1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+export interface Lifetime {
+  /** Years since the Big Bang. */
+  born: number;
+  /** Time-fade fraction after birth. */
+  fade: number;
+  /** Stars accumulate over cosmic time (galaxies). */
+  assembles?: boolean;
+}
+
 export interface StarOptions {
   id: string;
   label: string;
@@ -53,7 +65,9 @@ export interface StarOptions {
   temperature: number;
   absMag: number;
   /** Cosmic time from which the star exists (years since the Big Bang). */
-  bornYears?: number;
+  bornYears: number;
+  /** Time-fade fraction after birth. */
+  birthFade: number;
   /** Galaxy whose exposure the star shares. */
   exposureFrame?: Frame;
 }
@@ -80,8 +94,9 @@ export function starLayer(frame: Frame, o: StarOptions): Layer {
     provenance: o.provenance,
     frame,
     object: group,
-    timeRange: [o.bornYears ?? 9.2e9, Infinity],
+    timeRange: [o.bornYears, Infinity],
     scaleRange: [0, Infinity],
+    fade: { time: o.birthFade },
     update: (ctx, v) => {
       // hand over from point to disc once the disc is resolved (angular radius
       // ~2 → 8 px at ~1 mrad per pixel), so a close-up isn't a giant glare sprite
@@ -113,6 +128,7 @@ function pointsLayer(
   absMag: Float32Array,
   extent: number,
   exposureFrame: Frame,
+  life: Lifetime,
 ): Layer {
   const count = absMag.length;
   const geo = new BufferGeometry();
@@ -122,23 +138,40 @@ function pointsLayer(
   const mat = createStarMaterial({ magLimit: EXPOSURE_INSIDE, minFlux: 0.035, maxSize: 9 });
   const points = new Points(geo, mat);
   points.frustumCulled = false;
+  let formed = 1;
+  let budget = 1;
+  const draw = () => geo.setDrawRange(0, Math.max(1, Math.floor(count * formed * budget)));
   return {
     id,
     label,
     provenance: 'procedural',
     frame,
     object: points,
-    timeRange: [1e9, Infinity],
+    timeRange: [life.born, Infinity],
     scaleRange: [0, Infinity],
     boundingRadius: extent,
-    fade: { time: 0.3 },
+    fade: { time: life.fade },
     update: (ctx, v) => {
       const u = mat.uniforms;
       u.uMagLimit!.value = galaxyExposure(ctx.distanceToFrame(exposureFrame));
       u.uPixelRatio!.value = ctx.pixelRatio;
       u.uOpacity!.value = v;
+      // a galaxy fills with stars as cosmic star formation proceeds (modeled)
+      formed = life.assembles ? Math.max(0.06, ctx.era.assembled) : 1;
+      // while stars form fast, the population is brighter and bluer (modeled look)
+      const young = life.assembles ? ctx.era.starFormation * (1 - ctx.era.assembled) : 0;
+      u.uBrightness!.value = 1 + 2.5 * young;
+      (u.uTint!.value as Color).setRGB(1 - 0.35 * young, 1 - 0.15 * young, 1 + 0.25 * young);
+      // young discs are smaller and puffier, settling as they age (modeled look)
+      const grown = life.assembles ? ctx.era.assembled : 1;
+      const size = 0.55 + 0.45 * grown;
+      points.scale.set(size, size * (1 + 2.5 * (1 - grown)), size);
+      draw();
     },
-    setQuality: (q) => geo.setDrawRange(0, Math.max(1, Math.floor(count * q.particleFraction))),
+    setQuality: (q) => {
+      budget = q.particleFraction;
+      draw();
+    },
     dispose: () => {
       geo.dispose();
       mat.dispose();
@@ -146,15 +179,27 @@ function pointsLayer(
   };
 }
 
+function spritePoints(s: Sprites): Points {
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(s.positions, 3));
+  geo.setAttribute('color', new Float32BufferAttribute(s.colors, 3));
+  geo.setAttribute('radius', new Float32BufferAttribute(s.radius, 1));
+  const points = new Points(geo, createSpriteMaterial());
+  points.frustumCulled = false;
+  return points;
+}
+
 /** A procedural galaxy (Milky Way, or a stand-in for another galaxy). */
 export function galaxyLayer(
   frame: Frame,
   meta: { id: string; label: string },
   gen: GalaxyOptions,
+  life: Lifetime,
 ): Layer {
   const scale = gen.scale ?? 1;
   const stars = generateGalaxyStars(gen);
-  return pointsLayer(
+  applyDust(stars.positions, stars.colors, gen);
+  const base = pointsLayer(
     frame,
     meta.id,
     meta.label,
@@ -163,7 +208,42 @@ export function galaxyLayer(
     stars.absMag,
     16 * KILOPARSEC * scale,
     frame,
+    life,
   );
+  const glow = spritePoints(glowSprites(22000, gen));
+  const nebulae = spritePoints(nebulaSprites(420, gen));
+  const group = new Group();
+  group.add(base.object, glow, nebulae);
+  const sprites = [glow, nebulae];
+  const material = (p: Points) => p.material as ShaderMaterial;
+  return {
+    ...base,
+    object: group,
+    update: (ctx, v) => {
+      base.update!(ctx, v);
+      // seen from outside only: from inside, the stars alone make the sky
+      const outside = smoothstep(7, 24, ctx.distanceToFrame(frame) / (KILOPARSEC * scale));
+      const forming = life.assembles ? ctx.era.starFormation : 0.12;
+      const grown = life.assembles ? ctx.era.assembled : 1;
+      const halfHeight = ((globalThis.innerHeight || 800) * ctx.pixelRatio) / 2;
+      for (const p of sprites) {
+        p.visible = outside * v > 0;
+        p.scale.copy(base.object.scale);
+        material(p).uniforms.uHalfHeight!.value = halfHeight;
+        material(p).uniforms.uSize!.value = base.object.scale.x;
+      }
+      material(glow).uniforms.uIntensity!.value = 0.019 * outside * v * (0.35 + 0.65 * grown);
+      // star formation was far busier around 10 billion years ago (modeled look)
+      material(nebulae).uniforms.uIntensity!.value = outside * v * (0.25 + 1.3 * forming);
+    },
+    dispose: () => {
+      base.dispose!();
+      for (const p of sprites) {
+        p.geometry.dispose();
+        material(p).dispose();
+      }
+    },
+  };
 }
 
 export interface ClusterLayerOptions {
@@ -175,6 +255,7 @@ export interface ClusterLayerOptions {
   radius: number;
   /** Galaxy whose exposure the cluster shares. */
   exposureFrame: Frame;
+  life: Lifetime;
 }
 
 /** A young open cluster: hot bright stars concentrated to the centre (procedural). */
@@ -195,5 +276,5 @@ export function clusterLayer(frame: Frame, o: ClusterLayerOptions): Layer {
     const t = 30000 * Math.pow(1 - u, 1.6) + 4000;
     blackbodyColorFast(t, col, i * 3);
   }
-  return pointsLayer(frame, o.id, o.label, pos, col, mag, o.radius * 3, o.exposureFrame);
+  return pointsLayer(frame, o.id, o.label, pos, col, mag, o.radius * 3, o.exposureFrame, o.life);
 }
