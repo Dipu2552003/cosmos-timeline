@@ -58,6 +58,8 @@ export function Landing({
       canvas.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
+      // a release that never arrived must not leave the view stuck to the mouse
+      if (e.pointerType === 'mouse' && e.buttons === 0) drag = null;
       if (!drag) {
         hole.current?.lean((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
         return;

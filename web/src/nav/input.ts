@@ -48,6 +48,7 @@ export class InputLayer {
     dom.addEventListener('pointermove', this.onMove);
     dom.addEventListener('pointerup', this.onUp);
     dom.addEventListener('pointercancel', this.onUp);
+    dom.addEventListener('lostpointercapture', this.onLost);
     dom.addEventListener('wheel', this.onWheel, { passive: false });
     dom.addEventListener('contextmenu', this.onContext);
     window.addEventListener('keydown', this.onKeyDown);
@@ -62,6 +63,7 @@ export class InputLayer {
     dom.removeEventListener('pointermove', this.onMove);
     dom.removeEventListener('pointerup', this.onUp);
     dom.removeEventListener('pointercancel', this.onUp);
+    dom.removeEventListener('lostpointercapture', this.onLost);
     dom.removeEventListener('wheel', this.onWheel);
     dom.removeEventListener('contextmenu', this.onContext);
     window.removeEventListener('keydown', this.onKeyDown);
@@ -112,6 +114,12 @@ export class InputLayer {
   private readonly onMove = (e: PointerEvent) => {
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
+    // the release can get lost (a menu, another window): a mouse with no button
+    // down is not dragging
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      this.onLost(e);
+      return;
+    }
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
     p.x = e.clientX;
@@ -138,6 +146,13 @@ export class InputLayer {
       const moved = Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y);
       if (moved < 4 && e.type === 'pointerup') this.onClick?.(e.clientX, e.clientY);
     }
+    if (this.pointers.size === 0) this.downAt = null;
+  };
+
+  /** Let go of a pointer without counting it as a click. */
+  private readonly onLost = (e: PointerEvent) => {
+    if (!this.pointers.delete(e.pointerId)) return;
+    this.pinchDist = 0;
     if (this.pointers.size === 0) this.downAt = null;
   };
 
