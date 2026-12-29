@@ -1,9 +1,11 @@
 # Universe Through Time — the plan (draft 2)
 
 > **Status (2026-12-26):** draft 2, approved by you. Phases 1–4 are built and committed (`a3f0d2c`); Phase 5 approved (2026-12-26).
-> **Now:** milestone 2 is built; publishing is on hold at your request (2026-12-27). A small Voyage was added early (HISTORY §21).
-> **Now:** "Deep zoom" is built (approved 2026-12-27 with generated surfaces, no downloads); your review is pending. Results: HISTORY §22.
-> **Now:** "Real sky" and "Galaxy in motion" are built (2026-12-27); your review is pending. Then full Voyage, then Sandbox.
+> **Now (2026-12-29):** published at https://cosmic-timeline-seven.vercel.app/ as draft 1. Built:
+> public preview, Real sky, Galaxy in motion, Deep zoom (HISTORY §22), an early Voyage (§21) and
+> the black hole landing page.
+> **Next:** ask readers of the LinkedIn post what they want, then choose. Candidates: full Voyage,
+> Sandbox, the first three minutes in detail, more real objects, phone layout, sound.
 
 | Document | What's in it |
 |---|---|
