@@ -13,7 +13,7 @@ import type { KeyboardEvent } from 'react';
 import { CosmicTime } from '@/core/time';
 import { buildEpochs } from '@/content/epochs';
 import { EPOCH_ALIASES } from '@/content/epochAliases';
-import { SAMPLE_OBJECTS } from '@/content/objects';
+import { allObjects, useCatalogue } from '@/catalog/catalogue';
 import { PROVENANCE_LABEL } from '@/layers/Layer';
 import {
   buildIndex,
@@ -68,28 +68,30 @@ export function SearchPalette({
   const { cosmology, timeMax } = store.getState();
   const presentS = timeMax.sinceBigBangS;
   const epochs = useMemo(() => buildEpochs(cosmology, presentS), [cosmology, presentS]);
+  const catalogue = useCatalogue();
+  const objects = useMemo(() => allObjects(catalogue), [catalogue]);
   const index = useMemo(
     () =>
       buildIndex(
         epochs,
         EPOCH_ALIASES,
         (e) => (e.id === 'today' ? 'Now' : `${timeText(e.startS)} after the Big Bang`),
-        SAMPLE_OBJECTS,
+        objects,
       ),
-    [epochs],
+    [epochs, objects],
   );
 
   const navTargets = useStore(store, (s) => s.navTargets);
   const previewCtx = useMemo(
     () => ({
       epochs,
-      objects: SAMPLE_OBJECTS,
+      objects,
       cosmology,
       track: createTrack(defaultSegments(presentS)),
       navTargets,
       formed: (id: string) => existsAt(id, store.getState().time.years, cosmology.ageYears),
     }),
-    [epochs, cosmology, presentS, navTargets, store],
+    [epochs, objects, cosmology, presentS, navTargets, store],
   );
 
   const [query, setQuery] = useState(initialQuery);

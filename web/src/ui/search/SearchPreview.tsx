@@ -152,6 +152,7 @@ function ObjectPreview({
       <p className="spv-type">{obj.typeLabel}</p>
       {obj.aliases.length > 0 && <p className="spv-aliases">{obj.aliases.join(' · ')}</p>}
       <Chips provenance={obj.provenance} sample={obj.sample} />
+      {obj.drawn && <p className="spv-note">Shape: {obj.drawn}</p>}
       <dl className="spv-facts">
         {obj.facts.slice(0, 4).map((f) => (
           <div key={f.label}>

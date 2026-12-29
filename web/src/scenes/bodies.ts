@@ -179,7 +179,7 @@ function pointsLayer(
   };
 }
 
-function spritePoints(s: Sprites): Points {
+export function spritePoints(s: Sprites): Points {
   const geo = new BufferGeometry();
   geo.setAttribute('position', new Float32BufferAttribute(s.positions, 3));
   geo.setAttribute('color', new Float32BufferAttribute(s.colors, 3));
@@ -195,6 +195,8 @@ export function galaxyLayer(
   meta: { id: string; label: string },
   gen: GalaxyOptions,
   life: Lifetime,
+  /** Angle of the spiral pattern at a cosmic time, radians. */
+  turn?: (timeYears: number) => number,
 ): Layer {
   const scale = gen.scale ?? 1;
   const stars = generateGalaxyStars(gen);
@@ -221,8 +223,12 @@ export function galaxyLayer(
     object: group,
     update: (ctx, v) => {
       base.update!(ctx, v);
+      if (turn) group.rotation.y = turn(ctx.timeYears);
       // seen from outside only: from inside, the stars alone make the sky
-      const outside = smoothstep(7, 24, ctx.distanceToFrame(frame) / (KILOPARSEC * scale));
+      const seen = smoothstep(7, 24, ctx.distanceToFrame(frame) / (KILOPARSEC * scale));
+      // from the Sun (8 kpc out) they would be all but invisible yet fill the screen many
+      // times over, so they stay off until they can be seen
+      const outside = Math.max(0, seen - 0.05) / 0.95;
       const forming = life.assembles ? ctx.era.starFormation : 0.12;
       const grown = life.assembles ? ctx.era.assembled : 1;
       const halfHeight = ((globalThis.innerHeight || 800) * ctx.pixelRatio) / 2;
@@ -256,6 +262,8 @@ export interface ClusterLayerOptions {
   /** Galaxy whose exposure the cluster shares. */
   exposureFrame: Frame;
   life: Lifetime;
+  /** An old population (globular): cooler, redder stars. */
+  old?: boolean;
 }
 
 /** A young open cluster: hot bright stars concentrated to the centre (procedural). */
@@ -273,7 +281,8 @@ export function clusterLayer(frame: Frame, o: ClusterLayerOptions): Layer {
     // a few luminous B stars, many fainter A–K stars
     const u = r();
     mag[i] = -1.8 + 10 * Math.pow(u, 0.4); // ~5% brighter than M_V 0.5, like the Pleiades
-    const t = 30000 * Math.pow(1 - u, 1.6) + 4000;
+    if (o.old) mag[i] = mag[i]! + 3; // no luminous blue stars left, and thousands overlap
+    const t = o.old ? 3500 + 3000 * (1 - u) : 30000 * Math.pow(1 - u, 1.6) + 4000;
     blackbodyColorFast(t, col, i * 3);
   }
   return pointsLayer(frame, o.id, o.label, pos, col, mag, o.radius * 3, o.exposureFrame, o.life);

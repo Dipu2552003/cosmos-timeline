@@ -24,33 +24,39 @@ export class MarkerOverlay {
   private readonly items = new Map<string, HTMLButtonElement>();
   private focusId: string | null = null;
 
-  constructor(container: HTMLElement, targets: readonly NavTarget[], onPick: (id: string) => void) {
+  constructor(
+    container: HTMLElement,
+    targets: readonly NavTarget[],
+    private readonly onPick: (id: string) => void,
+  ) {
     this.root = document.createElement('div');
     this.root.className = 'nav-markers';
-    for (const t of targets) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'nav-marker';
-      b.title = `Fly to ${t.label}`;
-      b.setAttribute('aria-label', `Fly to ${t.label}`);
-      b.tabIndex = -1; // search is the keyboard route; markers are a pointer shortcut
-      const ring = document.createElement('span');
-      ring.className = 'nav-marker-ring';
-      const label = document.createElement('span');
-      label.className = 'nav-marker-label';
-      label.textContent = t.label;
-      b.append(ring, label);
-      b.style.display = 'none';
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        onPick(t.id);
-      });
-      // don't let the canvas start a drag from a marker
-      b.addEventListener('pointerdown', (e) => e.stopPropagation());
-      this.root.appendChild(b);
-      this.items.set(t.id, b);
-    }
+    for (const t of targets) this.add(t);
     container.appendChild(this.root);
+  }
+
+  add(t: NavTarget): void {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'nav-marker';
+    b.title = `Fly to ${t.label}`;
+    b.setAttribute('aria-label', `Fly to ${t.label}`);
+    b.tabIndex = -1; // search is the keyboard route; markers are a pointer shortcut
+    const ring = document.createElement('span');
+    ring.className = 'nav-marker-ring';
+    const label = document.createElement('span');
+    label.className = 'nav-marker-label';
+    label.textContent = t.label;
+    b.append(ring, label);
+    b.style.display = 'none';
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onPick(t.id);
+    });
+    // don't let the canvas start a drag from a marker
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.root.appendChild(b);
+    this.items.set(t.id, b);
   }
 
   update(states: readonly MarkerState[], focusId: string | null): void {

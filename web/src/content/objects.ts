@@ -32,10 +32,12 @@ export interface ObjectInfo {
   sample: boolean;
   facts: readonly ObjectFact[];
   summary?: string;
+  /** How the 3D shape is made, when it is not an observation. */
+  drawn?: 'procedural' | 'modeled';
   sources: readonly string[];
 }
 
-const SAMPLE_SOURCES = ['Rounded reference values — catalogue data arrives in Phase 8'];
+const SAMPLE_SOURCES = ['Rounded reference values'];
 
 const sample = (o: Omit<ObjectInfo, 'sample' | 'provenance' | 'sources'>): ObjectInfo => ({
   ...o,

@@ -3,7 +3,7 @@
 > **Status (2026-12-26):** draft 2, approved by you. Phases 1–4 are built and committed (`a3f0d2c`); Phase 5 approved (2026-12-26).
 > **Now:** milestone 2 is built; publishing is on hold at your request (2026-12-27). A small Voyage was added early (HISTORY §21).
 > **Now:** "Deep zoom" is built (approved 2026-12-27 with generated surfaces, no downloads); your review is pending. Results: HISTORY §22.
-> **Next:** Real sky, then full Voyage, then Sandbox.
+> **Now:** "Real sky" and "Galaxy in motion" are built (2026-12-27); your review is pending. Then full Voyage, then Sandbox.
 
 | Document | What's in it |
 |---|---|
@@ -145,6 +145,67 @@ One correction to draft 1: the familiar patterned CMB sphere is what we see **to
 
 ---
 
+## "Galaxy in motion" (approved and built 2026-12-27)
+
+**Objective:** see the Milky Way turn and the Solar System travel round it.
+
+| # | Criterion | Result |
+|---|---|---|
+| G.A | The Sun takes 210–240 million years a lap, about 21 laps since it formed | Pass (unit test): 223 million, 20.5 laps |
+| G.B | Today's positions are unchanged; inner orbits run ahead of outer ones | Pass (unit tests) |
+| G.C | An "Orbit" button plays the last billion years, with orbit, trail, lap counter and "Follow the Sun" | Pass (browser) |
+| G.D | What is modelled is said on screen | Pass |
+
+**Modelled, not observed:** circular orbits on a flat rotation curve (230 km/s); spiral arms turning
+rigidly at 25 km/s per kpc; no radial drift of the Sun. Catalogue stars are now shown only for the
+last 5 million years. **Not checked:** phone layout of the panel, frame rate, your judgement of the look.
+
+---
+
+## "Real sky" (approved and built 2026-12-27)
+
+**Objective:** search for real stars, nebulae and galaxies, see them where they are, and go there.
+
+### Steps
+
+| Step | What |
+|---|---|
+| R.1 | **Pipeline:** scripts that turn the catalogues into small binary files, with `DATA_SOURCES.md` |
+| R.2 | **Real stars:** HYG replaces the sample stars and the invented ones near the Sun, with true colour and brightness |
+| R.3 | **Deep sky:** OpenNGC galaxies, nebulae and clusters as searchable objects with simple honest shapes |
+| R.4 | **Worlds elsewhere:** stars with known planets, listed on their info panel |
+| R.5 | **Search and go:** every named object by name or catalogue number; badges say Observed or Procedural |
+
+### Downloads needed (each needs your yes)
+
+| File | From | Size | Licence |
+|---|---|---|---|
+| `hyg_v44.csv.gz` | codeberg.org/astronexus/hyg | 13.6 MB | CC BY-SA 4.0 |
+| `NGC.csv` | github.com/mattiaverga/OpenNGC | 3.9 MB | CC BY-SA 4.0 |
+| `addendum.csv` | same | 17 KB | CC BY-SA 4.0 |
+| Composite planet table (CSV query, chosen columns) | exoplanetarchive.ipac.caltech.edu | a few MB at most (estimate) | Free to use with acknowledgement |
+
+Share-alike means the data files we build from HYG and OpenNGC carry the same licence and credit.
+
+### Acceptance criteria
+
+| # | Criterion | How it is verified |
+|---|---|---|
+| R.A | 20 well-known objects lie within 0.1° of their SIMBAD direction and 5% of the catalogue distance | Unit test |
+| R.B | Stars with unreliable distances are marked uncertain, not placed confidently | Unit test |
+| R.C | Every named star and Messier object is found by search | Unit test |
+| R.D | Extra download under 5 MB compressed, loaded after the first picture | Build output and network log |
+| R.E | 60 fps on the GTX 1060, 30 fps at the low tier | Measured |
+| R.F | `npm run check` passes, no console errors | CI and browser |
+
+**Out of scope:** the large galaxy redshift survey (2MRS; its download page could not be confirmed),
+Gaia-scale star counts, photographs of nebulae.
+
+**Result (details in `HISTORY.md` §23):** R.A, R.B, R.C, R.D and R.F pass, with one looser tolerance
+for the Pleiades (0.25°). R.E is **partial**: 7–14 ms per frame on the GTX 1060, low tier not measured.
+
+---
+
 ## "Deep zoom" (approved and built 2026-12-27)
 
 Moved ahead of Real sky at your request.
@@ -251,3 +312,25 @@ Phase 4 items listed under F4 · overlapping marker labels · remove board fonts
 | Publish a public preview after milestone 1? | **Yes**, early feedback beats more features |
 | Data pipeline in TypeScript instead of Python? | **Yes** |
 | Ship style, when we get there? | Heavy and industrial, third person only at first, no fuel, start at the Sun |
+
+## Landing page: black hole
+
+**Objective.** The opening page is a designed front door: a live black hole behind the
+title and the ways in.
+
+**Acceptance criteria.**
+- B.A Light paths follow the Schwarzschild geodesic; shadow edge, weak-field bending,
+  orbital speed and frequency shift are unit-tested against known values.
+- B.B Choosing a way in works by mouse, touch and keyboard; hovering one turns the view.
+- B.C Says on screen what is simulated and what is adjusted.
+- B.D Usable on a phone; a still picture under reduced motion; plain dark page without WebGL 2.
+
+**Result (2026-12-29).** Built. 75 frames per second at 1440×810 on a GTX 1060.
+The 3D universe behind the page is drawn rarely while the page is open.
+Added after first review: polar jets, a star torn apart (on a click, and by itself now and
+then), lens flare, slow camera drift, and a fall into the hole on choosing a way in.
+Mouse: drag swings round the hole and it keeps turning when let go, the wheel zooms, a
+click drops a star there, and the pointer is its own small lens with an animated cursor.
+Drawn at full resolution up to 2560×1440.
+Still 75 frames per second at 1440×810.
+Not tried: a real phone, a screen reader, a hosted load.

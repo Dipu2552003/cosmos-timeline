@@ -40,9 +40,16 @@ const FORMED_AT: Readonly<Record<string, number>> = {
   laniakea: 1e10,
 };
 
+/** Ages of objects added while the app runs (catalogue objects). */
+const added = new Map<string, number>();
+
+export function registerBirth(id: string, yearsBeforePresent: number): void {
+  added.set(id, yearsBeforePresent);
+}
+
 /** Cosmic time (years since the Big Bang) from which `id` exists; 0 if not listed. */
 export function bornYears(id: string, ageYears: number): number {
-  const age = AGE_BEFORE_PRESENT[id];
+  const age = AGE_BEFORE_PRESENT[id] ?? added.get(id);
   if (age !== undefined) return ageYears - age;
   return FORMED_AT[id] ?? 0;
 }

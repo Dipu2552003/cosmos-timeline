@@ -28,6 +28,8 @@ import { CosmicTime } from '@/core/time';
 import { TOUR, tourAt } from '@/tour/tour';
 import type { NavInput } from '@/nav/types';
 import { ShipView } from '@/voyage/ship';
+import type { MotionSwitch } from '@/galaxy/motionLayer';
+import { CATALOGUE_FRAME, type CatalogueScene } from '@/catalog/scene';
 import { bornYears, existsAt } from '@/content/lifetimes';
 import { KILOPARSEC, MEGAPARSEC } from '@/core/units';
 import type { Frame, FrameContext, FrameGraph } from '@/frames/FrameGraph';
@@ -67,6 +69,10 @@ export interface SceneDefinition {
   precisionProbe?: { frame: string; point: Vec3d };
   /** Objects the camera can fly to (Phase 4). */
   targets?: readonly NavTarget[];
+  /** Turned on while someone watches the galaxy move. */
+  motion?: MotionSwitch;
+  /** Real objects that load after the first picture. */
+  catalogue?: CatalogueScene;
 }
 
 export class EngineInitError extends Error {}
@@ -231,6 +237,10 @@ export class Engine {
     this.cleanups.push(() => ro.disconnect());
     this.resize();
 
+    // after the first picture; a timer, because hidden pages get no animation frames
+    const later = setTimeout(() => void this.loadCatalogue(), 300);
+    this.cleanups.push(() => clearTimeout(later));
+
     this.raf = requestAnimationFrame(this.loop);
     if (import.meta.env.DEV) {
       // test hook: render one frame on demand (measurement sweeps run even when
@@ -296,6 +306,38 @@ export class Engine {
     }
   }
 
+  private catalogueReady: Promise<void> | null = null;
+
+  /** Once only: a shared link and the start-up timer may both ask. */
+  private loadCatalogue(): Promise<void> {
+    return (this.catalogueReady ??= this.addCatalogue());
+  }
+
+  private async addCatalogue(): Promise<void> {
+    const catalogue = this.def.catalogue;
+    if (!catalogue) return;
+    try {
+      const { layers, placedIds } = await catalogue.load();
+      if (this.disposed) return;
+      for (const layer of layers) this.addLayer(layer);
+      const have = this.nav.targetList().map((t) => t.id);
+      this.store.getState().setNavTargets([...new Set([...have, ...placedIds])]);
+    } catch (e) {
+      console.error('Catalogues did not load', e);
+    }
+  }
+
+  /** Catalogue objects get a frame and a shape only when someone goes to them. */
+  private ensureTarget(id: string): void {
+    if (this.nav.hasTarget(id)) return;
+    const made = this.def.catalogue?.materialize(id);
+    if (!made) return;
+    for (const layer of made.layers) this.addLayer(layer);
+    this.nav.addTarget(made.target);
+    this.markers?.add(made.target);
+    this.markerStates.push({ id: made.target.id, x: 0, y: 0, opacity: 0 });
+  }
+
   private applyPreset(id: string): void {
     const p = this.def.presets.find((x) => x.id === id);
     if (!p) return;
@@ -310,9 +352,18 @@ export class Engine {
   private onNavCommand(cmd: NavCommand): void {
     switch (cmd.type) {
       case 'flyTo':
+        this.ensureTarget(cmd.id);
         this.nav.flyTo(cmd.id);
         break;
       case 'view':
+        // a shared link to a catalogue object arrives before the catalogues
+        if (!this.def.graph.has(cmd.frame) && cmd.frame.startsWith(CATALOGUE_FRAME)) {
+          void this.loadCatalogue().then(() => {
+            this.ensureTarget(cmd.frame.slice(CATALOGUE_FRAME.length));
+            if (!this.disposed && this.def.graph.has(cmd.frame)) this.onNavCommand(cmd);
+          });
+          break;
+        }
         if (this.def.graph.has(cmd.frame)) {
           const frame = this.def.graph.get(cmd.frame);
           if (this.def.graph.isMetric(frame)) {
@@ -367,11 +418,15 @@ export class Engine {
     this.camera.updateProjectionMatrix();
   }
 
+  private hidden = 0;
+
   private readonly loop = (now: number) => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const realDt = Math.max(0, (now - this.lastTime) / 1000);
     this.lastTime = now;
+    // behind the opening page nothing is visible: draw rarely, and leave the GPU to it
+    if (this.store.getState().drift && this.hidden++ % 30 !== 0) return;
     const cpuStart = performance.now();
     try {
       this.frame(Math.min(MAX_DT, realDt), now);
@@ -383,7 +438,7 @@ export class Engine {
     }
     this.statsCpuMs += performance.now() - cpuStart;
     // automatic quality: the governor watches real frame times (criterion 3.E)
-    if (this.store.getState().qualityMode === 'auto') {
+    if (this.store.getState().qualityMode === 'auto' && !this.store.getState().drift) {
       const changed = this.governor.sample(realDt * 1000);
       if (changed) this.applyQuality(changed);
     }
@@ -453,6 +508,7 @@ export class Engine {
     ctx.dt = dt;
     ctx.wallSeconds = (now - this.startTime) / 1000;
     ctx.cameraFrame = nav.pose.frame;
+    if (this.def.motion) this.def.motion.visible = this.store.getState().galaxyMotion;
     this.registry.update(ctx);
     this.updateMarkers();
 
@@ -523,7 +579,10 @@ export class Engine {
       s.setTourChapter(m.chapter);
       const camera = TOUR[m.chapter]!.camera;
       if (camera && 'preset' in camera) this.applyPreset(camera.preset);
-      else if (camera) this.nav.flyTo(camera.flyTo);
+      else if (camera) {
+        this.ensureTarget(camera.flyTo);
+        this.nav.flyTo(camera.flyTo);
+      }
     }
   }
 
@@ -537,7 +596,7 @@ export class Engine {
     const { cosmology, regionNotice, setRegionNotice } = this.store.getState();
     const age = cosmology.ageYears;
     const id = this.nav.intendedId;
-    const found = this.def.targets.find((t) => t.id === id)?.label;
+    const found = this.nav.targetList().find((t) => t.id === id)?.label;
     const label = id === 'sun' ? 'The Sun' : (found ?? 'The Milky Way');
     let notice: string | null = null;
     if (!existsAt('milky-way', years, age)) {

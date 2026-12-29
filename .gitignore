@@ -8,3 +8,5 @@ dist/
 pipeline/.venv/
 pipeline/raw/
 __pycache__/
+data-raw/
+media/

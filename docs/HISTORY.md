@@ -589,3 +589,26 @@ go-to (arrives on the day side) and Voyage. Surfaces are painted in a worker.
 Limits: surfaces are invented apart from roughly placed coastlines, lunar seas and the Great Red Spot;
 other moons' positions along their orbits are approximate; the first close view of Saturn costs one
 frame of about 0.16 s; not tried on a real phone.
+
+---
+
+## 23. Real sky (2026-12-27)
+
+**Built:** `npm run data` turns HYG, OpenNGC and the NASA planet table into `stars.bin` (109,389
+stars) and `objects.json` (17,462 searchable objects, 15,598 with a position). Real stars are points
+with their own near-naked-eye exposure; deep-sky objects are faint dots; going to any object makes its
+frame and a generated shape. Sirius, Proxima and Betelgeuse moved to their catalogue positions.
+
+**Found and fixed while testing:**
+- The default layer fade (a tenth of cosmic time) left recent layers almost invisible.
+- With the galaxy's exposure, 109,000 real stars filled the screen white.
+- Invisible glow sprites of the galaxy cost about 30 ms a frame in the Sun view.
+- A shared link to a catalogue object loaded the catalogue layers twice.
+
+**Measured** (GTX 1060, 1157 × 889, GPU sync): 7–14 ms per frame at Earth, Sun, local stars, galaxy,
+Orion and M13. Search 20–45 ms per keystroke. Data 2.2 MB gzipped, fetched after start.
+
+**Not done or not checked:** low tier and real phone; only 22 objects compared with literature, typed
+from memory rather than queried from SIMBAD; Messier galaxy distances typed by hand; most non-Messier
+nebulae and many galaxies have no distance and are searchable only; procedural stars are now cleared
+within 200 pc of the Sun; no 2MRS.

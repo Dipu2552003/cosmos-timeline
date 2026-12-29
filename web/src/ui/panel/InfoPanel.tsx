@@ -12,6 +12,7 @@ import type { RefObject } from 'react';
 import { useStore } from 'zustand';
 import { JULIAN_YEAR } from '@/core/units';
 import type { ObjectInfo } from '@/content/objects';
+import { useCatalogue } from '@/catalog/catalogue';
 import { completeFacts, fetchObjectInfo, getCachedObjectInfo } from '@/content/objectCatalog';
 import { PROVENANCE_LABEL } from '@/layers/Layer';
 import type { AppStore } from '@/state/store';
@@ -84,7 +85,7 @@ export function InfoPanelView({
           </h2>
           <p>{state.message}</p>
           <p className="ip-muted">
-            The object may not be in the loaded catalogues yet. Full catalogues arrive in Phase 8.
+            It is not in the loaded catalogues. Search by another name or catalogue number.
           </p>
         </div>
       )}
@@ -132,6 +133,7 @@ function ReadyBody({
       <p className="ip-chips">
         <span className="ip-chip is-provenance">{PROVENANCE_LABEL[info.provenance]}</span>
         <span className="ip-chip">{info.typeLabel}</span>
+        {info.drawn && <span className="ip-chip">Shape: {info.drawn}</span>}
       </p>
 
       {timeNote && <p className="ip-time-note">{timeNote}</p>}
@@ -192,7 +194,7 @@ function ReadyBody({
         </button>
         {!onFlyTo && (
           <span id={`${headingId}-fly`} className="ip-muted">
-            {flyNote ?? 'No position yet: arrives with the catalogues (Phase 8)'}
+            {flyNote ?? 'No reliable distance, so it is not placed in 3D'}
           </span>
         )}
       </div>
@@ -203,6 +205,7 @@ function ReadyBody({
 /** Asynchronous object data with a synchronous cache path (no flicker for loaded data). */
 function useObjectInfo(id: string | null): PanelState | null {
   const [fetched, setFetched] = useState<{ id: string; state: PanelState } | null>(null);
+  useCatalogue(); // re-read once the catalogues arrive
   const cached = id ? getCachedObjectInfo(id) : undefined;
 
   useEffect(() => {

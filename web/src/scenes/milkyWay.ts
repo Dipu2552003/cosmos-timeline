@@ -36,6 +36,9 @@ import { SOLAR_BODIES } from '@/solar/bodiesData';
 import { SOLAR_TARGETS } from '@/solar/targets';
 import { bodyOffset, planetLayer } from '@/solar/planetLayer';
 import { orbitLayer } from '@/solar/orbitLayer';
+import { catalogueScene } from '@/catalog/scene';
+import { orbiting, PATTERN_RATE, turned } from '@/galaxy/motion';
+import { motionLayer } from '@/galaxy/motionLayer';
 
 /** Stars in the procedural galaxy at the high quality tier. */
 export const GALAXY_STAR_COUNT = 300_000;
@@ -80,6 +83,11 @@ export const MILKY_WAY_PRESETS: readonly ViewPreset[] = [
   { id: 'cosmic', label: 'Cosmic web', frame: 'universe', distance: 2.8e25, yaw: 0.6, pitch: 0.3 },
 ];
 
+const sunToday = new Vec3d(...SUN_POSITION);
+const SUN_ORBIT = Math.hypot(sunToday.x, sunToday.z);
+/** Built-in objects close enough to share the Sun's orbit. */
+const NEIGHBOURS = ['sun', 'proxima', 'sirius', 'betelgeuse', 'm45', 'm42'];
+
 export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
   const graph = new FrameGraph({ id: 'universe', label: 'Universe' });
   const comoving = graph.add({
@@ -115,15 +123,19 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
         : Mat3d.identity();
     // positions are in galaxy axes; the universe frame is rotated against them
     const pos = t.parent === 'universe' ? GALAXY_TILT.applyTo(t.position) : t.position;
+    // the Sun and its neighbours travel round the galaxy
+    const path = NEIGHBOURS.includes(t.id) ? orbiting(pos, SUN_ORBIT, age) : null;
     const frame = graph.add(
       {
         id: t.frame,
         label: t.label,
         toParent: new Similarity(rot, 1, pos),
         influenceRadius: t.influenceRadius,
+        ...(path ? { evaluate: path.evaluate } : {}),
       },
       t.parent,
     );
+    path?.attach(frame);
     if (!b) continue;
     if (b.kind === 'star') {
       layers.push(
@@ -176,10 +188,15 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
     galaxyLayer(
       galaxy,
       { id: 'galaxy-stars', label: 'Galaxy stars (procedural)' },
-      { count: GALAXY_STAR_COUNT, clearCentre: SUN_POSITION, clearRadius: 3 * PARSEC },
+      { count: GALAXY_STAR_COUNT, clearCentre: SUN_POSITION, clearRadius: 200 * PARSEC },
       life('milky-way', true),
+      (years) => turned(PATTERN_RATE, years - age),
     ),
   );
+  // where the Sun is today, for things that must not travel with it
+  graph.add({ id: 'sun-today', toParent: new Similarity(Mat3d.identity(), 1, sunToday) }, galaxy);
+  const motion = { visible: false };
+  layers.push(motionLayer(galaxy, sunToday, bornYears('sun', age), age, motion));
   layers.push(
     starLayer(graph.get('sun'), {
       id: 'sun',
@@ -215,6 +232,8 @@ export function buildMilkyWayScene(initialPreset = 'galaxy'): SceneDefinition {
   return {
     graph,
     layers,
+    motion,
+    catalogue: catalogueScene(graph, GALAXY_TILT),
     presets: MILKY_WAY_PRESETS,
     initialPreset,
     targets: [...SAMPLE_TARGETS, ...SOLAR_TARGETS],

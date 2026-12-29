@@ -98,6 +98,13 @@ export interface AppState {
   /** What is around the ship (only while in Voyage). */
   contacts: Contact[];
   setContacts(c: Contact[]): void;
+  /** Watching the Milky Way turn (orbit lines shown). */
+  galaxyMotion: boolean;
+  /** While watching: the camera rides with the Sun instead of the galaxy. */
+  followSun: boolean;
+  watchGalaxy(): void;
+  setFollowSun(follow: boolean): void;
+  stopGalaxyMotion(): void;
   /** Guided journey: current chapter, or null when not running. */
   tourChapter: number | null;
   startTour(): void;
@@ -154,6 +161,14 @@ function savedShip(): ShipId {
   }
 }
 
+/** Ten million years each second: the Sun takes about 22 s a lap. */
+const MOTION_RATE = 1e7 * 365.25 * 86400;
+/** Watching starts this far in the past. */
+const MOTION_SPAN = 1e9 * 365.25 * 86400;
+/** Looking almost straight down on the disc. */
+const galaxyView = (frame: 'galaxy' | 'sun') =>
+  ({ type: 'view', frame, distance: 1.5e21, yaw: 0, pitch: 1.45 }) as const;
+
 export const createAppStore = (opts: StoreOptions = {}) => {
   const cosmology = opts.cosmology ?? referenceCosmology;
   const age = cosmology.ageSeconds;
@@ -174,6 +189,27 @@ export const createAppStore = (opts: StoreOptions = {}) => {
     rate: 1e8 * 365.25 * 86400, // 100 Myr per second
     journey: true,
     calendar: null,
+    galaxyMotion: false,
+    followSun: false,
+    watchGalaxy: () => {
+      set({
+        galaxyMotion: true,
+        followSun: false,
+        selectedId: null,
+        tourChapter: null,
+        voyage: false,
+        calendar: null,
+        journey: false,
+        rate: MOTION_RATE,
+        time: clamp(timeMax.add(-MOTION_SPAN)),
+        playing: true,
+        navCommand: { ...galaxyView('galaxy'), seq: ++seq },
+      });
+    },
+    setFollowSun: (followSun) => {
+      set({ followSun, navCommand: { ...galaxyView(followSun ? 'sun' : 'galaxy'), seq: ++seq } });
+    },
+    stopGalaxyMotion: () => set({ galaxyMotion: false, playing: false, time: timeMax }),
     setDate: (unixMs) => {
       if (!Number.isFinite(unixMs)) return;
       set({ time: CosmicTime.fromUnixMs(unixMs, age).clamp(calMin, calMax), tourChapter: null });
@@ -225,12 +261,18 @@ export const createAppStore = (opts: StoreOptions = {}) => {
     contacts: [],
     setContacts: (contacts) => set({ contacts }),
     startVoyage: () => {
-      set({ voyage: true, tourChapter: null, playing: false, selectedId: null });
+      set({
+        voyage: true,
+        galaxyMotion: false,
+        tourChapter: null,
+        playing: false,
+        selectedId: null,
+      });
       get().setTime(get().timeMax);
       get().requestPreset('sun');
     },
     stopVoyage: () => set({ voyage: false }),
-    startTour: () => set({ tourChapter: 0, playing: false, selectedId: null }),
+    startTour: () => set({ tourChapter: 0, galaxyMotion: false, playing: false, selectedId: null }),
     stopTour: () => set({ tourChapter: null }),
     drift: false,
     setDrift: (on) => set({ drift: on }),

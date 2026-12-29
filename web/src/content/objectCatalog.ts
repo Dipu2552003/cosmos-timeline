@@ -6,6 +6,7 @@
  * synchronous cache path (no loading flicker for data already in memory).
  */
 
+import { catalogueInfo } from '@/catalog/catalogue';
 import { SAMPLE_OBJECTS, type ObjectFact, type ObjectInfo, type ObjectKind } from './objects';
 
 /**
@@ -39,7 +40,7 @@ const byId = new Map(SAMPLE_OBJECTS.map((o) => [o.id, o]));
 
 /** Synchronous lookup of data already in memory (undefined if not loaded / unknown). */
 export function getCachedObjectInfo(id: string): ObjectInfo | undefined {
-  return byId.get(id);
+  return catalogueInfo(id) ?? byId.get(id);
 }
 
 export class ObjectNotFoundError extends Error {
@@ -58,7 +59,7 @@ export function fetchObjectInfo(
 ): Promise<ObjectInfo> {
   return new Promise((resolve, reject) => {
     const finish = () => {
-      const info = byId.get(id);
+      const info = getCachedObjectInfo(id);
       if (info) resolve(info);
       else reject(new ObjectNotFoundError(id));
     };

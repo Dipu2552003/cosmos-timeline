@@ -24,6 +24,7 @@ import { PublicControls } from '../public/PublicControls';
 import { decodeShare } from '@/share/share';
 import { VoyageHud } from '@/voyage/VoyageHud';
 import { SolarClock } from '@/solar/SolarClock';
+import { MotionHud } from '@/galaxy/MotionHud';
 import { SearchPalette } from '../search/SearchPalette';
 import { InfoPanel } from '../panel/InfoPanel';
 import { ShortcutsHelp } from '../help/ShortcutsHelp';
@@ -244,6 +245,7 @@ export function Shell({ store }: { store: AppStore }) {
       )}
       {voyage && <VoyageHud store={store} />}
       <SolarClock store={store} />
+      <MotionHud store={store} />
       {landing && (
         <Landing
           onVoyage={() => {

@@ -98,10 +98,20 @@ export function buildIndex(
   ];
 }
 
+/** Catalogues bring tens of thousands of texts: normalise each once. */
+const normalized = new Map<string, string>();
+const cachedNormalize = (s: string): string => {
+  let t = normalized.get(s);
+  if (t === undefined) normalized.set(s, (t = normalize(s)));
+  return t;
+};
+
 /** Score one text against a normalised query; null if no match. */
 function scoreText(text: string, q: string): { score: number; start: number; end: number } | null {
-  const t = normalize(text);
+  const t = cachedNormalize(text);
   if (t === q) return { score: 100, start: 0, end: text.length };
+  // catalogue numbers typed without the space: "ngc224"
+  if (/\d/.test(q) && t.replace(' ', '') === q) return { score: 98, start: 0, end: text.length };
   if (t.startsWith(q)) return { score: 85, start: 0, end: q.length };
   const word = t.search(new RegExp(`(^|[\\s\\-·(])${escapeRe(q)}`));
   if (word >= 0) {

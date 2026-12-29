@@ -94,3 +94,37 @@ only so the eras can be told apart: unlit matter emits no light.
 - Surfaces, clouds and ring grain are generated in code. They are not maps.
 - Sizes are to scale. Sunlight does not dim with distance (artistic exposure), and moons cast no
   shadows on planets, so eclipses are not drawn.
+
+## Catalogue objects (Real sky)
+
+- Sources, licences and distance rules: `DATA_SOURCES.md`.
+- Positions are today's. Catalogue stars are shown only for the last 100 million years, nebulae for
+  the last 10 million, globular clusters for 12 billion. These are display rules, not measured ages.
+- No proper motion, extinction or binary orbits.
+
+## Motion of the Milky Way (`web/src/galaxy/motion.ts`)
+
+- Modelled: flat rotation curve of 230 km/s with a soft core of 1.5 kpc, so the Sun (8.2 kpc) takes
+  about 223 million years a lap. Spiral pattern speed 25 km/s per kpc (published estimates about 20–28).
+- The star and dust points show the spiral pattern, not the paths of individual stars; the tracer
+  lines show individual orbits.
+- Stars and objects within 2 kpc are moved rigidly with the Sun. No radial migration, no vertical
+  oscillation, no change of the galaxy's mass over time.
+
+## Black hole on the opening page
+
+A non-spinning (Schwarzschild) black hole, in units of its radius r_s. Each pixel
+integrates d²x/dλ² = −(3/2) h² x / r⁵, which gives the exact shape of a light path.
+
+- Shadow edge at impact parameter (3√3/2) r_s; photon sphere at 1.5 r_s.
+- Disk from the innermost stable orbit (3 r_s) to 12 r_s, thin and in one plane,
+  with Keplerian orbital rate and the thin-disk temperature profile.
+- Frequency shift g = √(1 − 1.5/r) / (1 − Ω λ), covering Doppler and gravity.
+
+Adjusted or left out: colours and brightness (mapped to visible light), the gas
+clumps and their animation, the background stars and the glow; no spin, and no
+light-travel delay across the image.
+
+Illustrations only: the polar jets and the torn star. Both are seen through the
+simulated light paths, but their shape and motion are drawn, not solved. (A real
+Schwarzschild hole has no spin to power jets like those of a rotating one.)

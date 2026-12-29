@@ -90,6 +90,9 @@ export function PublicControls({ store }: { store: AppStore }) {
         <button type="button" className="pub-btn" onClick={() => store.getState().startTour()}>
           Journey
         </button>
+        <button type="button" className="pub-btn" onClick={() => store.getState().watchGalaxy()}>
+          Orbit
+        </button>
         <button type="button" className="pub-btn" onClick={() => store.getState().startVoyage()}>
           Voyage
         </button>

@@ -179,6 +179,10 @@ export class Navigation {
 
   // --- queries -----------------------------------------------------------------
 
+  addTarget(t: NavTarget): void {
+    if (this.graph.has(t.frame)) this.targets.set(t.id, { t, frame: this.graph.get(t.frame) });
+  }
+
   hasTarget(id: string): boolean {
     return this.targets.has(id);
   }

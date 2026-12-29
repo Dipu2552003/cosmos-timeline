@@ -1,28 +1,383 @@
+/* opening page: the black hole fills the screen, the words sit on its dark side */
 .landing {
-  width: min(460px, calc(100vw - 32px));
-  padding: var(--sp-6);
-  text-align: center;
-  font-family: var(--font-display);
+  /* the shell lets the mouse through; this page must catch it */
+  pointer-events: auto;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
   color: var(--c-text);
-  background: var(--c-panel);
-  border: 1px solid var(--c-line-strong);
-  backdrop-filter: blur(var(--blur));
+  font-family: var(--font-display);
+  background: var(--c-void);
+  border: 0;
 }
 
-.landing::backdrop {
-  background: color-mix(in srgb, var(--c-void) 10%, transparent);
+.land-page {
+  transition:
+    opacity 0.45s ease-in,
+    translate 0.45s ease-in;
 }
 
-.landing h1 {
-  margin: 0 0 var(--sp-3);
-  font-size: var(--fs-xl);
+.landing.is-leaving .land-page {
+  opacity: 0;
+  translate: -24px 0;
+  pointer-events: none;
 }
 
-.landing p {
+/* the pointer: a tiny black hole with its own ring of light */
+.landing.has-cursor,
+.landing.has-cursor * {
+  cursor: none;
+}
+
+.land-cursor,
+.land-cursor > * {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.land-cursor {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.land-cursor.is-on {
+  opacity: 1;
+}
+
+.land-core,
+.land-ring {
+  box-sizing: border-box;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+
+.land-core {
+  width: 12px;
+  height: 12px;
+  background: var(--c-void);
+  border: 1.5px solid var(--c-signal);
+  box-shadow:
+    0 0 10px 2px color-mix(in srgb, var(--c-signal) 60%, transparent),
+    inset 0 0 3px var(--c-signal);
+  transition:
+    width 0.25s,
+    height 0.25s;
+}
+
+.land-ring {
+  width: 40px;
+  height: 40px;
+  transition:
+    width 0.3s cubic-bezier(0.2, 1.6, 0.4, 1),
+    height 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+/* a comet of light going round, seen at a slant */
+.land-ring::before,
+.land-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(transparent 30%, var(--c-signal) 85%, var(--c-text) 100%);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--c-void) 0);
+  animation: land-spin 1.1s linear infinite;
+}
+
+.land-ring::before {
+  scale: 1 0.42;
+  rotate: -18deg;
+}
+
+.land-ring::after {
+  inset: 22%;
+  opacity: 0.6;
+  animation-duration: 0.7s;
+}
+
+.land-cursor[data-state='over'] .land-ring {
+  width: 58px;
+  height: 58px;
+}
+
+.land-cursor[data-state='over'] .land-core {
+  width: 18px;
+  height: 18px;
+}
+
+.land-cursor[data-state='grab'] .land-ring {
+  width: 28px;
+  height: 28px;
+}
+
+.land-cursor[data-state='grab'] .land-core {
+  width: 16px;
+  height: 16px;
+}
+
+/* matter falling in where you click */
+.land-infall {
+  width: 70px;
+  height: 70px;
+  margin: -35px 0 0 -35px;
+  border: 1.5px dashed var(--c-signal);
+  border-radius: 50%;
+  animation: land-infall 0.6s cubic-bezier(0.5, 0, 0.9, 0.5) forwards;
+}
+
+@keyframes land-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes land-infall {
+  from {
+    opacity: 0;
+    transform: scale(1.3) rotate(0);
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.05) rotate(220deg);
+  }
+}
+
+.landing:focus {
+  outline: none;
+}
+
+.land-sky,
+.land-sky canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.land-sky canvas {
+  cursor: grab;
+  touch-action: none;
+  animation: land-fade 1.6s ease-out both;
+}
+
+.land-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(20px, 5vh, 56px);
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  min-height: 100%;
+  padding: 32px clamp(20px, 6vw, 96px);
+  pointer-events: none;
+}
+
+.land-page > * {
+  pointer-events: auto;
+}
+
+.land-head h1 {
+  margin: 0;
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: clamp(48px, min(7vw, 12.5vh), 104px);
+  font-weight: 400;
+  line-height: 0.92;
+  letter-spacing: -0.01em;
+  animation: land-rise 0.9s 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.land-head em {
+  display: block;
+  white-space: nowrap;
+  color: var(--c-signal);
+}
+
+.land-head p {
+  max-width: 34ch;
+  margin: var(--sp-5) 0 0;
+  font-size: var(--fs-md, 1rem);
+  line-height: 1.55;
+  color: var(--c-text2);
+  text-shadow: 0 1px 12px var(--c-void);
+  animation: land-rise 0.9s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.land-ways {
+  max-width: 400px;
+  border-top: 1px solid var(--c-line);
+}
+
+.land-ways > * {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--sp-4);
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 14px 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--c-line);
+  animation: land-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transition: padding 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.land-ways > :nth-child(1) {
+  animation-delay: 0.45s;
+}
+
+.land-ways > :nth-child(2) {
+  animation-delay: 0.53s;
+}
+
+.land-ways > :nth-child(3) {
+  animation-delay: 0.61s;
+}
+
+.land-ways > :nth-child(4) {
+  animation-delay: 0.69s;
+}
+
+.land-ways b {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: clamp(24px, 3.6vh, 32px);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.land-ways span {
+  grid-column: 1;
+  font-size: var(--fs-sm);
   color: var(--c-text2);
 }
 
-.landing .pub-btn {
+.land-ways i {
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-style: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--c-text3);
+}
+
+.land-ways button {
+  cursor: pointer;
+}
+
+/* a line of accretion light runs under the chosen way */
+.land-ways button::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  background: var(--c-signal);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.land-ways button:hover,
+.land-ways button:focus-visible {
+  padding-left: 14px;
+  outline: none;
+}
+
+.land-ways button:hover::after,
+.land-ways button:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.land-ways button:hover i,
+.land-ways button:focus-visible i {
+  color: var(--c-signal);
+}
+
+.land-soon b,
+.land-soon span {
+  color: var(--c-text3);
+}
+
+.land-note {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--c-text3);
+  animation: land-rise 0.9s 0.9s both;
+}
+
+.land-note p {
+  margin: 0 0 var(--sp-2);
+}
+
+.land-note strong {
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c-signal);
+}
+
+@media (min-width: 1100px) and (min-height: 600px) {
+  .land-note {
+    position: fixed;
+    right: 32px;
+    bottom: 24px;
+    width: 340px;
+    text-align: right;
+  }
+}
+
+/* narrow or tall: the hole takes the top, the words sit below it */
+@media (max-width: 899px) {
+  .land-page {
+    justify-content: flex-start;
+    margin-inline: auto;
+    padding-top: 44vh;
+    background: linear-gradient(transparent 30vh, var(--c-void) 62vh);
+  }
+}
+
+@keyframes land-rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+@keyframes land-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.pub-btn {
   display: block;
   width: 100%;
   margin-top: var(--sp-3);
@@ -131,16 +486,4 @@
 /* opening screen: the galaxy is the picture, so the instruments step aside */
 .shell:has(.landing[open]) .shell-chrome {
   opacity: 0;
-}
-
-@media (min-width: 900px) {
-  .landing {
-    margin-left: 6vw;
-  }
-}
-
-@media (max-width: 899px) {
-  .landing {
-    margin-bottom: 24px;
-  }
 }
