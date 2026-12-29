@@ -376,10 +376,10 @@ export function Gallery() {
 
       <Section id="topbar" title="Top bar" intro="Identity, live status, search and help buttons.">
         <Specimen title="Paused" note="Default state." height={90}>
-          <TopBar store={g.now} onSearch={noop} onHelp={noop} />
+          <TopBar store={g.now} onSearch={noop} onHelp={noop} onDashboard={noop} />
         </Specimen>
         <Specimen title="Playing" note="Amber pulsing live dot." height={90}>
-          <TopBar store={g.playing} onSearch={noop} onHelp={noop} />
+          <TopBar store={g.playing} onSearch={noop} onHelp={noop} onDashboard={noop} />
         </Specimen>
       </Section>
 

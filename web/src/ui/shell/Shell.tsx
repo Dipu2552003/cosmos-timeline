@@ -227,6 +227,14 @@ export function Shell({ store }: { store: AppStore }) {
         <ShellFrame />
         <TopBar
           store={store}
+          onDashboard={() => {
+            const s = store.getState();
+            s.stopTour();
+            s.select(null);
+            setSearchOpen(false);
+            setHelpOpen(false);
+            setLanding(true);
+          }}
           onSearch={() => setSearchOpen(true)}
           onHelp={() => setHelpOpen(true)}
         />
@@ -295,8 +303,10 @@ export function TopBar({
   store,
   onSearch,
   onHelp,
+  onDashboard,
 }: {
   store: AppStore;
+  onDashboard: () => void;
   onSearch: () => void;
   onHelp: () => void;
 }) {
@@ -316,6 +326,9 @@ export function TopBar({
             {frame && <span> · frame {frame}</span>}
           </p>
         </div>
+        <button className="shell-home" type="button" onClick={onDashboard}>
+          <span aria-hidden>←</span> <span className="shell-home-text">Dashboard</span>
+        </button>
       </div>
       <button
         className="shell-search"

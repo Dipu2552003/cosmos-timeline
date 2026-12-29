@@ -156,6 +156,34 @@
   box-shadow: 0 0 8px var(--c-signal);
   animation: shell-blink 2.4s ease-in-out infinite;
 }
+.shell-home {
+  height: 36px;
+  margin-left: var(--sp-3);
+  padding: 0 var(--sp-3);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  color: var(--c-text2);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  backdrop-filter: blur(var(--blur));
+  pointer-events: auto;
+  cursor: pointer;
+}
+.shell-home:hover {
+  color: var(--c-text);
+  border-color: var(--c-signal);
+}
+/* narrow screens: the arrow alone, the word still read aloud */
+@media (width <= 600px) {
+  .shell-home-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 .shell-search {
   display: flex;
   align-items: center;
